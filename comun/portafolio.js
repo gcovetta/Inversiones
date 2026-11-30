@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=348, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=349, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v349 | 2026-11-30 | Cerrar por vencimiento: la ganancia que muestra antes de confirmar ahora descuenta bien el cobro final que ya había bajado el PPC.',
   'v348 | 2026-11-30 | Dividendos: 🏁 Bonos y ON vencidos. Detecta los que ya devolvieron todo (último cobro ≥ 80% del VN) y los cierra: separa el cobro en amortización (capital, no es renta) y cupón, y registra una venta al precio de rescate para sacarlos de la cartera. Muestra la ganancia antes de confirmar y se puede deshacer.',
   'v347 | 2026-11-30 | Alertas: ordenadas por fecha y hora (la más nueva arriba) y la más nueva de la misma alerta (mismo tipo y mismos bonos) reemplaza a la anterior, con la marca "reemplaza a la del dd/mm". La hora de WhatsApp se lee en 24 h (antes se perdía el a. m./p. m.).',
   'v346 | 2026-11-30 | Solo GDC: 📲 Alertas en Arbitraje. Se pegan los mensajes de WhatsApp del asesor y la app interpreta compras y ventas a precio, ratios (A/B por arriba o abajo de un valor) y pases (vender X a P1 y comprar Y a P2). Las vigila con las puntas en vivo, muestra cuánto falta y avisa con el cartel y el push cuando se cumplen (alertas de menos de 10 días; si hay que vender, solo si tenés el bono). Se guardan en Supabase (config arb_alertas).',
@@ -7498,8 +7499,10 @@ function vencPlan(t,fechaIso,rescPct){
   var renta=usaCob?Math.max(0,cobUSD-amort):0;
   var pos=getPositions().filter(function(p){ return p.ticker===t; })[0];
   var costo=pos?pos.costUSDpuro:0;
-  // ganancia: lo que vuelve (amortización) − costo que queda después de que la renta baje el PPC
-  var gan=amort-(costo-renta);
+  // El costo de hoy ya tiene descontado el cobro entero si bajó el PPC: se lo devuelvo y resto solo la renta
+  var aplicado=(usaCob&&cob.pncApplied&&cob.pncTarget==='ppc')?(cob.montoPPC!=null?+cob.montoPPC:cobUSD):0;
+  var costoFinal=costo+aplicado-(aplicado?renta:0);
+  var gan=amort-costoFinal;
   return {t:t,q:c.q,mk:c.mk,fecha:fechaIso||(cob?_vencISO(cob.fecha):new Date().toISOString().slice(0,10)),resc:resc,amort:amort,renta:renta,cob:usaCob?cob:null,cobUSD:usaCob?cobUSD:0,costo:costo,gan:gan};
 }
 function vencCerrar(t,fechaIso,rescPct){
