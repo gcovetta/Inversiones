@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=346, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=347, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v347 | 2026-11-30 | Alertas: ordenadas por fecha y hora (la más nueva arriba) y la más nueva de la misma alerta (mismo tipo y mismos bonos) reemplaza a la anterior, con la marca "reemplaza a la del dd/mm". La hora de WhatsApp se lee en 24 h (antes se perdía el a. m./p. m.).',
   'v346 | 2026-11-30 | Solo GDC: 📲 Alertas en Arbitraje. Se pegan los mensajes de WhatsApp del asesor y la app interpreta compras y ventas a precio, ratios (A/B por arriba o abajo de un valor) y pases (vender X a P1 y comprar Y a P2). Las vigila con las puntas en vivo, muestra cuánto falta y avisa con el cartel y el push cuando se cumplen (alertas de menos de 10 días; si hay que vender, solo si tenés el bono). Se guardan en Supabase (config arb_alertas).',
   'v345 | 2026-11-27 | Historial de ciclos de arbitraje: un resumen por par con el % acumulado (ciclos encadenados), cantidad de ciclos, promedio y mejor ciclo, nominales, ganancia en $ y USD y el último ciclo. Tocando el par se despliega el detalle de cada ciclo con el acumulado hasta ese momento.',
   'v344 | 2026-11-27 | Arbitraje: los pares de la calculadora se guardan en Supabase (config arb_pairs) y quedan iguales en la compu y el celular. Nuevo 📒 Historial de ciclos: sale solo de los movimientos (ida y vuelta de cada par) con ratios, nominales ganados, pesos, % sobre lo vendido y USD, más el total por par; ✕ para ocultar uno que no sea arbitraje.',
@@ -6980,8 +6981,12 @@ function alTickers(txt){
 }
 // Separa los mensajes de WhatsApp ("[12:05 p. m., 27/11/2026] Nombre: texto")
 function alMensajes(txt){
-  var re=/\[(\d{1,2}):(\d{2})[^,\]]*,\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*[^:\n]*:\s*/g, m, idx=[];
-  while((m=re.exec(txt))) idx.push({i:m.index,fin:re.lastIndex,f:m[5]+'-'+m[4].padStart(2,'0')+'-'+m[3].padStart(2,'0'),h:m[1].padStart(2,'0')+':'+m[2]});
+  var re=/\[(\d{1,2}):(\d{2})\s*([ap])?[^,\]]*,\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*[^:\n]*:\s*/gi, m, idx=[];
+  while((m=re.exec(txt))){
+    var hh=parseInt(m[1],10), ap=(m[3]||'').toLowerCase();
+    if(ap==='p'&&hh<12) hh+=12; if(ap==='a'&&hh===12) hh=0;
+    idx.push({i:m.index,fin:re.lastIndex,f:m[6]+'-'+m[5].padStart(2,'0')+'-'+m[4].padStart(2,'0'),h:String(hh).padStart(2,'0')+':'+m[2]});
+  }
   var hoy=new Date().toISOString().slice(0,10);
   if(!idx.length) return txt.split(/\n\s*\n/).map(function(t){ return {f:hoy,h:'',txt:t.trim()}; }).filter(function(x){ return x.txt; });
   return idx.map(function(x,k){ return {f:x.f,h:x.h,txt:txt.slice(x.fin,k+1<idx.length?idx[k+1].i:txt.length).trim()}; });
@@ -7019,19 +7024,44 @@ function alInterpretar(msg){
   }
   return null;
 }
+// Qué alerta es (para que la más nueva reemplace a la anterior): tipo + activos
+function alClave(a){
+  if(a.tipo==='compra'||a.tipo==='venta') return a.tipo+':'+a.t;
+  if(a.tipo==='ratio') return 'ratio:'+[a.a,a.b].sort().join('/');
+  if(a.tipo==='pase') return 'pase:'+a.vende+'>'+a.compra;
+  return 'otro:'+a.id;
+}
+function alOrden(a){ return (a.f||'')+' '+(a.h||'00:00'); }
+// Agrega una alerta; si hay otra igual más vieja la reemplaza. Devuelve 'nueva', 'reemplazo' o 'vieja'.
+function alAgregar(a){
+  var k=alClave(a), ex=AL_ITEMS.filter(function(x){ return alClave(x)===k; });
+  if(ex.some(function(x){ return x.id===a.id||alOrden(x)>alOrden(a); })) return 'vieja';
+  if(ex.length){
+    var ant=ex.sort(function(x,y){ return alOrden(x)<alOrden(y)?1:-1; })[0];
+    a.reemplaza={f:ant.f,h:ant.h,txt:alTexto(ant)};
+    AL_ITEMS=AL_ITEMS.filter(function(x){ return alClave(x)!==k; });
+  }
+  a.alta=Date.now(); AL_ITEMS.push(a);
+  return ex.length?'reemplazo':'nueva';
+}
+function alOrdenar(){ AL_ITEMS.sort(function(x,y){ return alOrden(x)<alOrden(y)?1:alOrden(x)>alOrden(y)?-1:0; }); }
 async function alLeer(){
   var ta=document.getElementById('al-txt'); if(!ta||!ta.value.trim()) return;
   await arbFetchPuntas(false);
-  var nuevos=0; AL_NOENT=[];
+  var cnt={nueva:0,reemplazo:0,vieja:0}; AL_NOENT=[];
+  var leidas=[];
   alMensajes(ta.value).forEach(function(m){
     if(!/[\d]/.test(m.txt)) return;
     var a=alInterpretar(m);
     if(!a){ AL_NOENT.push(m); return; }
-    if(AL_ITEMS.some(function(x){return x.id===a.id;})) return;
-    a.alta=Date.now(); AL_ITEMS.unshift(a); nuevos++;
+    leidas.push(a);
   });
-  ta.value=''; alGuardar(); alPintar();
-  var st=document.getElementById('al-st'); if(st){ st.textContent=nuevos?('✓ '+nuevos+' alerta'+(nuevos===1?'':'s')+' nueva'+(nuevos===1?'':'s')):'No había alertas nuevas'; setTimeout(function(){ st.textContent=''; },4000); }
+  // de la más vieja a la más nueva, así cada una reemplaza a la anterior de la misma alerta
+  leidas.sort(function(x,y){ return alOrden(x)<alOrden(y)?-1:1; }).forEach(function(a){ cnt[alAgregar(a)]++; });
+  alOrdenar(); ta.value=''; alGuardar(); alPintar();
+  var st=document.getElementById('al-st');
+  if(st){ var p=[]; if(cnt.nueva) p.push(cnt.nueva+' nueva'+(cnt.nueva===1?'':'s')); if(cnt.reemplazo) p.push(cnt.reemplazo+' reemplaz'+(cnt.reemplazo===1?'ó a una anterior':'aron a anteriores')); if(cnt.vieja) p.push(cnt.vieja+' ya estaba'+(cnt.vieja===1?'':'n')+' o había una más nueva');
+    st.textContent=p.length?'✓ '+p.join(' · '):'No había alertas'; setTimeout(function(){ st.textContent=''; },6000); }
 }
 // Evaluación con las puntas: {est:'ok'|'no'|'na', dist (% que falta), ahora, det, vende}
 function alEval(a){
@@ -7067,8 +7097,8 @@ function alValor(id,campo,v){ var n=alNum(v,campo==='val'); if(!isFinite(n)) ret
 function alPintar(){
   var el=document.getElementById('al-body'); if(!el) return;
   var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
+  alOrdenar();
   var L=AL_ITEMS.map(function(a){ return {a:a,e:alEval(a)}; });
-  L.sort(function(x,y){ var ox=x.e.est==='ok'?0:x.e.est==='no'?1:2, oy=y.e.est==='ok'?0:y.e.est==='no'?1:2; return ox-oy||(x.e.dist||99)-(y.e.dist||99); });
   var h='';
   if(!L.length) h='<div class="arb-scan-msg">Pegá arriba los mensajes de WhatsApp (uno o varios juntos, con la fecha y el remitente como los copia WhatsApp) y tocá Leer alertas.</div>';
   else{
@@ -7082,13 +7112,13 @@ function alPintar(){
         '<td><input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal"></td>'+
         '<td>'+(e.ahora||'—')+(e.det?'<span class="arb-scan-sub">'+e.det+'</span>':'')+'</td>'+
         '<td>'+(e.vende?(ten>0?Math.round(ten).toLocaleString('es-AR')+' '+e.vende:'<span class="arb-scan-sub">sin '+e.vende+'</span>'):'—')+'</td>'+
-        '<td>'+a.f.split('-').reverse().slice(0,2).join('/')+(a.h?' '+a.h:'')+(vig?'':'<span class="arb-scan-sub">'+(a.pausa?'en pausa':'vieja: no avisa')+'</span>')+'</td>'+
+        '<td>'+a.f.split('-').reverse().slice(0,2).join('/')+(a.h?' '+a.h:'')+(vig?'':'<span class="arb-scan-sub">'+(a.pausa?'en pausa':'vieja: no avisa')+'</span>')+(a.reemplaza?'<span class="arb-scan-sub" title="'+String(a.reemplaza.txt).replace(/"/g,'&quot;')+'">reemplaza a la del '+a.reemplaza.f.split('-').reverse().slice(0,2).join('/')+'</span>':'')+'</td>'+
         '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="alPausa(\''+a.id+'\')" title="'+(a.pausa?'Volver a avisar':'No avisar')+'">'+(a.pausa?'▶':'⏸')+'</button> <button class="btn btn-sm" onclick="alBorrar(\''+a.id+'\')" title="Borrar la alerta">✕</button></td></tr>';
     });
     h+='</tbody></table></div>';
   }
   if(AL_NOENT.length) h+='<div class="al-noent"><b>No entendí '+(AL_NOENT.length===1?'este mensaje':'estos mensajes')+':</b>'+AL_NOENT.map(function(m){ return '<div>“'+String(m.txt).replace(/</g,'&lt;')+'”</div>'; }).join('')+'</div>';
-  h+='<div class="arb-scan-msg">Se comparan con las puntas en vivo (se actualizan cada minuto): para comprar, la punta vendedora; para vender, la compradora; en ratios y pases, el cruce real. Avisa con el cartel y el push cuando se cumple, si la alerta tiene menos de '+AL_DIAS+' días y, cuando hay que vender algo, si tenés ese bono. Pasá el mouse sobre una fila para ver el mensaje original.</div>';
+  h+='<div class="arb-scan-msg">Se comparan con las puntas en vivo (se actualizan cada minuto): para comprar, la punta vendedora; para vender, la compradora; en ratios y pases, el cruce real. Avisa con el cartel y el push cuando se cumple, si la alerta tiene menos de '+AL_DIAS+' días y, cuando hay que vender algo, si tenés ese bono. Ordenadas de la más nueva a la más vieja; si llega otra de la misma alerta (mismo tipo y mismos bonos), la nueva reemplaza a la anterior. Pasá el mouse sobre una fila para ver el mensaje original.</div>';
   el.innerHTML=h;
 }
 function alCard(){
