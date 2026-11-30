@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=349, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=350, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v350 | 2026-11-30 | Cerrar por vencimiento: los cupones cobrados de ese bono pasan a sumar a la ganancia de la venta (la posición ya no existe), así la ganancia realizada queda completa. Deshacer los vuelve a dejar bajando el PPC.',
   'v349 | 2026-11-30 | Cerrar por vencimiento: la ganancia que muestra antes de confirmar ahora descuenta bien el cobro final que ya había bajado el PPC.',
   'v348 | 2026-11-30 | Dividendos: 🏁 Bonos y ON vencidos. Detecta los que ya devolvieron todo (último cobro ≥ 80% del VN) y los cierra: separa el cobro en amortización (capital, no es renta) y cupón, y registra una venta al precio de rescate para sacarlos de la cartera. Muestra la ganancia antes de confirmar y se puede deshacer.',
   'v347 | 2026-11-30 | Alertas: ordenadas por fecha y hora (la más nueva arriba) y la más nueva de la misma alerta (mismo tipo y mismos bonos) reemplaza a la anterior, con la marca "reemplaza a la del dd/mm". La hora de WhatsApp se lee en 24 h (antes se perdía el a. m./p. m.).',
@@ -7522,9 +7523,13 @@ function vencCerrar(t,fechaIso,rescPct){
     }
     trkSave();
   }
+  // la posición se cierra: los cupones que bajaban el PPC pasan a sumar a la ganancia de la venta
+  var retarget=[];
+  TRK.divs.forEach(function(d){ if(d.ticker===t&&d.pncApplied&&d.pncTarget==='ppc'&&d.estado!=='pendiente'){ d.pncTarget='venta'; retarget.push(d.id); } });
+  if(retarget.length) trkSave();
   var precioARS=isBonoUSDDirecto(t)?P.resc:P.resc*tc;
   movimientos.push({id:vid,fecha:fecha,tipo:'venta',mercado:P.mk,ticker:t,qty:P.q,precioARS:precioARS,ccl:tc,ratio:1,precioUSD:P.resc,comision:0,comisionPct:0,
-    notas:'Vencimiento (rescate al '+(P.resc*100).toLocaleString('es-AR')+'%)',venc:{cobId:orig?orig.id:null,orig:orig,amId:amId},
+    notas:'Vencimiento (rescate al '+(P.resc*100).toLocaleString('es-AR')+'%)',venc:{cobId:orig?orig.id:null,orig:orig,amId:amId,retarget:retarget},
     cartera:(typeof CARTERA_ACTIVA!=='undefined'&&CARTERA_ACTIVA)||'principal'});
   saveAndRender();
   try{ trkRender(); }catch(e){}
@@ -7535,7 +7540,8 @@ function vencDeshacer(vid){
   var v=m.venc;
   if(v.amId) TRK.divs=TRK.divs.filter(function(d){ return d.id!==v.amId; });
   if(v.orig){ TRK.divs=TRK.divs.map(function(d){ return d.id===v.orig.id?v.orig:d; }); }
-  if(v.amId||v.orig) trkSave();
+  (v.retarget||[]).forEach(function(id){ TRK.divs.forEach(function(d){ if(d.id===id&&d.pncTarget==='venta') d.pncTarget='ppc'; }); });
+  if(v.amId||v.orig||(v.retarget&&v.retarget.length)) trkSave();
   movimientos=movimientos.filter(function(x){ return x.id!==vid; });
   saveAndRender();
   try{ trkRender(); }catch(e){}
