@@ -218,6 +218,34 @@ async function correr(req: Request, url: URL, modo: string) {
     if (hits.length) avisos.push({ title: `⇄ ${cart}: arbitraje`, body: hits.join(" · "), tag: "arb", key: "" });
   }
 
+  // 5) Alertas del asesor pegadas en la app (push_arb.alertas): compra/venta a precio, ratio y pase, con las puntas
+  const alertas: any[] = (arb && Array.isArray(arb.alertas)) ? arb.alertas : [];
+  if (alertas.length) {
+    const PT = (await preciosMemo()).pt;
+    const g = (t: string) => PT[String(t || "").toUpperCase()] || { bid: 0, ask: 0 };
+    const hitsA: string[] = [];
+    for (const a of alertas) {
+      if (a.tengo === false) continue;                                   // hay que vender algo que no tenés
+      if (Date.parse(hoy) - Date.parse(a.f) > 10 * 86400e3) continue;     // alerta vieja
+      let ok = false, lejos = false;
+      if (a.tipo === "compra") { const x = g(a.t).ask; if (!(x > 0)) continue; ok = x <= a.px; lejos = x > a.px * 1.002; }
+      else if (a.tipo === "venta") { const x = g(a.t).bid; if (!(x > 0)) continue; ok = x >= a.px; lejos = x < a.px * 0.998; }
+      else if (a.tipo === "ratio") {
+        const A = g(a.a), B = g(a.b), cA = a.compra === a.a;
+        const r = cA ? (A.ask > 0 && B.bid > 0 ? A.ask / B.bid : 0) : (A.bid > 0 && B.ask > 0 ? A.bid / B.ask : 0);
+        if (!(r > 0)) continue;
+        ok = a.op === "<" ? r < a.val : r > a.val; lejos = a.op === "<" ? r > a.val * 1.002 : r < a.val * 0.998;
+      } else if (a.tipo === "pase") {
+        const V = g(a.vende), C = g(a.compra); if (!(V.bid > 0 && C.ask > 0)) continue;
+        const r = C.ask / V.bid, obj = a.pc / a.pv; ok = r <= obj; lejos = r > obj * 1.002;
+      } else continue;
+      const key = `al:${a.id}`;
+      if (ok && !estado[key]) { hitsA.push(a.txt || a.tipo); estado[key] = hoy; }
+      if (estado[key] && lejos) delete estado[key];                     // se rearma cuando se aleja 0,2%
+    }
+    if (hitsA.length) avisos.push({ title: `📲 ${cart}: se cumple ${hitsA.length > 1 ? hitsA.length + " alertas" : "una alerta"}`, body: hitsA.join(" · "), tag: "alerta", key: "" });
+  }
+
   let enviados = 0;
   for (const a of avisos) {
     const r = await enviar(subs, { title: a.title, body: a.body, tag: a.tag, url: w.url || undefined });

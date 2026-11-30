@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=345, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=346, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v346 | 2026-11-30 | Solo GDC: 📲 Alertas en Arbitraje. Se pegan los mensajes de WhatsApp del asesor y la app interpreta compras y ventas a precio, ratios (A/B por arriba o abajo de un valor) y pases (vender X a P1 y comprar Y a P2). Las vigila con las puntas en vivo, muestra cuánto falta y avisa con el cartel y el push cuando se cumplen (alertas de menos de 10 días; si hay que vender, solo si tenés el bono). Se guardan en Supabase (config arb_alertas).',
   'v345 | 2026-11-27 | Historial de ciclos de arbitraje: un resumen por par con el % acumulado (ciclos encadenados), cantidad de ciclos, promedio y mejor ciclo, nominales, ganancia en $ y USD y el último ciclo. Tocando el par se despliega el detalle de cada ciclo con el acumulado hasta ese momento.',
   'v344 | 2026-11-27 | Arbitraje: los pares de la calculadora se guardan en Supabase (config arb_pairs) y quedan iguales en la compu y el celular. Nuevo 📒 Historial de ciclos: sale solo de los movimientos (ida y vuelta de cada par) con ratios, nominales ganados, pesos, % sobre lo vendido y USD, más el total por par; ✕ para ocultar uno que no sea arbitraje.',
   'v343 | 2026-11-26 | Arbitraje: si no tenés nominales del bono que tendrías que vender, no avisa (ni el cartel ni el push) hasta que vuelvas a tener. Si tenés solo uno de los dos bonos del par, "Estoy en" sigue tu tenencia sola.',
@@ -1111,7 +1112,7 @@ function showPage(id,btn){
   if(id==='tracker'){ initTracker(); try{dnRender();}catch(e){} }
   if(id==='dividendos') divPopulateSelect();
   if(id==='movimientos') resetMFechaHoy();
-  if(id==='arbitraje'){ arbRender(); try{arbCloudSync();}catch(e){} var _av=document.getElementById('arb-aviso'); if(_av) _av.remove(); }
+  if(id==='arbitraje'){ arbRender(); try{arbCloudSync();}catch(e){} try{alSync();}catch(e){} var _av=document.getElementById('arb-aviso'); if(_av) _av.remove(); }
   if(id==='rotaciones') rotRender();
   if(id==='balances') balRender();
   if(id==='evolucion') evoRender();
@@ -6531,7 +6532,7 @@ function arbApplyPuntas(pi){
   if(cambio) arbSave();
   arbRenderRatios(pi);
 }
-function arbApplyPuntasAll(){ ARB_PAIRS.forEach(function(_,pi){ arbApplyPuntas(pi); }); arbPuntasBar(); try{arbChequearAvisos();}catch(e){} }
+function arbApplyPuntasAll(){ ARB_PAIRS.forEach(function(_,pi){ arbApplyPuntas(pi); }); arbPuntasBar(); try{alPintar();}catch(e){} try{arbChequearAvisos();}catch(e){} }
 function arbSrcHtml(pi,ri,L){
   var pair=ARB_PAIRS[pi], r=pair.rows[ri];
   if(!arbEsAuto(r)) return '';
@@ -6551,7 +6552,7 @@ function arbVolverAuto(pi,ri,L){
   if(inp) inp.value=ARB_PAIRS[pi].rows[ri]['precio'+L]||'';
 }
 // Corre siempre (no solo con la solapa abierta) para poder avisar en el portafolio.
-function arbHayReglas(){ return ARB_PAIRS.some(function(p){ return !isNaN(arbRule(p).trig); }); }
+function arbHayReglas(){ return ARB_PAIRS.some(function(p){ return !isNaN(arbRule(p).trig); })||(typeof alActivo==='function'&&alActivo()&&AL_ITEMS.some(alVigente)); }
 function arbPuntasAuto(){
   if(_arbPuntasTimer) return;
   _arbPuntasTimer=setInterval(function(){
@@ -6578,6 +6579,7 @@ function arbChequearAvisos(){
       if(e.est==='ok') lista.push({k:k,pi:pi,pair:pair,row:r,ratio:ratio,R:R,nuevo:!_arbAvisoPrev[k]});
     });
   });
+  try{ alAvisos().forEach(function(x){ x.nuevo=!_arbAvisoPrev[x.k]; lista.push(x); }); }catch(e){}
   var vigentes={}; lista.forEach(function(x){vigentes[x.k]=1;});
   Object.keys(_arbAvisoCerrado).forEach(function(k){ if(!vigentes[k]) delete _arbAvisoCerrado[k]; });
   var nuevos=lista.filter(function(x){return x.nuevo;});
@@ -6586,6 +6588,7 @@ function arbChequearAvisos(){
   if(nuevos.length) arbAvisoNotificar(nuevos);
 }
 function arbAvisoTexto(x){
+  if(x.txt) return x.txt;
   var f=function(n){return n.toFixed(2).replace('.',',');};
   var p=x.pair, ida=x.R.enB;
   return (ida?'Ida':'Vuelta')+' '+p.a+'/'+p.b+': ratio '+f(x.ratio)+'% '+(ida?'<':'>')+' '+f(x.R.trig)+' → pasate a '+(ida?p.a:p.b);
@@ -6601,9 +6604,9 @@ function arbAvisoPintar(lista){
   var pg=document.getElementById('page-arbitraje');
   if(!lista.length||(pg&&pg.classList.contains('active'))){ if(box) box.remove(); return; }
   if(!box){ box=document.createElement('div'); box.id='arb-aviso'; box.className='arb-aviso'; document.body.appendChild(box); }
-  var h='<div class="arb-aviso-tit">⇄ Arbitraje: se cumple '+(lista.length>1?lista.length+' reglas':'una regla')+'</div>';
+  var h='<div class="arb-aviso-tit">⇄ Arbitraje: se cumple'+(lista.length>1?'n '+lista.length+' reglas o alertas':' una '+(lista[0].al?'alerta':'regla'))+'</div>';
   lista.slice(0,4).forEach(function(x){
-    var n=arbNominales(x.pair,x.row);
+    var n=x.pair?arbNominales(x.pair,x.row):{txt:''};
     h+='<div class="arb-aviso-item"><b>'+arbAvisoTexto(x).replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</b>'+(n.txt&&n.txt.indexOf('Vendo')===0?'<span>'+n.txt+(n.sub?' '+n.sub:'')+'</span>':'')+'</div>';
   });
   h+='<div class="arb-aviso-acc"><button class="btn btn-sm btn-a" onclick="arbAvisoVer()">Ver en Arbitraje</button><button class="btn btn-sm" onclick="arbAvisoCerrar()">Cerrar</button></div>';
@@ -6770,7 +6773,9 @@ function arbPushReglas(){
 function arbPushPublicar(){
   if(typeof CFG==='undefined'||!CFG.push||typeof sbSetConfig!=='function') return;
   clearTimeout(_arbPushT);
-  _arbPushT=setTimeout(function(){ try{ sbSetConfig('push_arb',{ts:Date.now(),reglas:arbPushReglas()}); }catch(e){} },2500);
+  _arbPushT=setTimeout(function(){ try{
+    var al=(typeof alActivo==='function'&&alActivo())?AL_ITEMS.filter(alVigente).map(function(a){ var e=alEval(a); return {id:a.id,f:a.f,tipo:a.tipo,t:a.t,px:a.px,a:a.a,b:a.b,op:a.op,val:a.val,compra:a.compra,vende:a.vende,pv:a.pv,pc:a.pc,pct:a.pct,txt:alTexto(a),tengo:e.vende?arbTenencia(e.vende)>0:true}; }):[];
+    sbSetConfig('push_arb',{ts:Date.now(),reglas:arbPushReglas(),alertas:al}); }catch(e){} },2500);
 }
 
 // ── ☁️ Pares de arbitraje en Supabase (config 'arb_pairs'), iguales en todos los dispositivos ──
@@ -6929,8 +6934,190 @@ function arbCiclosCard(){
 function arbCicloOcultar(k){ ARB_IGN[k]=1; arbSave(); arbCiclosCard(); }
 function arbCicloMostrarTodos(){ ARB_IGN={}; arbSave(); arbCiclosCard(); }
 
+// ── 📲 Alertas del asesor (solo GDC): se pegan los mensajes de WhatsApp y se vigilan con las puntas en vivo ──
+// Tipos: compra (punta vendedora ≤ precio), venta (punta compradora ≥ precio),
+// ratio A/B (< o > un valor; se calcula con el cruce real: compro a la vendedora y vendo a la compradora)
+// y pase (vender X a P1 y comprar Y a P2 → vendedora Y / compradora X ≤ P2/P1).
+var AL_ITEMS=[], AL_NOENT=[], _alCloudT=null, AL_DIAS=10;
+function alActivo(){ return typeof CFG!=='undefined'&&CFG.id==='gdc'; }
+function alGuardar(){
+  try{ localStorage.setItem(PFX+'al_items',JSON.stringify(AL_ITEMS)); localStorage.setItem(PFX+'al_ts',String(Date.now())); }catch(e){}
+  if(typeof sbSetConfig!=='function') return;
+  clearTimeout(_alCloudT);
+  _alCloudT=setTimeout(function(){ try{ sbSetConfig('arb_alertas',{ts:Date.now(),items:AL_ITEMS}); }catch(e){} },2000);
+  try{ arbPushPublicar(); }catch(e){}
+}
+function alCargar(){ try{ var s=localStorage.getItem(PFX+'al_items'); if(s) AL_ITEMS=JSON.parse(s)||[]; }catch(e){} }
+async function alSync(){
+  if(!alActivo()||typeof sbGetConfig!=='function') return;
+  try{
+    var c=await sbGetConfig('arb_alertas'); if(typeof c==='string'){ try{ c=JSON.parse(c); }catch(e){ c=null; } }
+    var lts=0; try{ lts=+localStorage.getItem(PFX+'al_ts')||0; }catch(e){}
+    if(c&&Array.isArray(c.items)&&(+c.ts||0)>lts){
+      AL_ITEMS=c.items;
+      try{ localStorage.setItem(PFX+'al_items',JSON.stringify(AL_ITEMS)); localStorage.setItem(PFX+'al_ts',String(+c.ts)); }catch(e){}
+      alPintar();
+    } else if(AL_ITEMS.length&&(!c||lts>(+c.ts||0))) alGuardar();
+  }catch(e){}
+}
+// Número: "109850", "109.850" (miles), "95.6", "3,69", "1.12" (en ratios siempre decimal)
+function alNum(s,ratio){
+  s=String(s||'').trim(); if(!s) return NaN;
+  if(s.indexOf(',')>=0) return parseFloat(s.replace(/\./g,'').replace(',','.'));
+  var p=s.split('.');
+  if(!ratio&&p.length>1&&p[p.length-1].length===3) return parseFloat(p.join(''));
+  return parseFloat(s);
+}
+function alHash(s){ var h=0; s=String(s); for(var i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return 'a'+(h>>>0).toString(36); }
+function alTickers(txt){
+  var out=[], seen={};
+  (txt.match(/\*?\b[A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2}\b/g)||[]).forEach(function(w){
+    var t=w.replace('*','').toUpperCase();
+    if(seen[t]||!ARB_PUNTAS[t]||/^(COME|PARA|TODOS|BUENAS|HOY|LOS|QUE|DEL|LAS|CON)$/.test(t)) return;
+    seen[t]=1; out.push(t);
+  });
+  return out;
+}
+// Separa los mensajes de WhatsApp ("[12:05 p. m., 27/11/2026] Nombre: texto")
+function alMensajes(txt){
+  var re=/\[(\d{1,2}):(\d{2})[^,\]]*,\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*[^:\n]*:\s*/g, m, idx=[];
+  while((m=re.exec(txt))) idx.push({i:m.index,fin:re.lastIndex,f:m[5]+'-'+m[4].padStart(2,'0')+'-'+m[3].padStart(2,'0'),h:m[1].padStart(2,'0')+':'+m[2]});
+  var hoy=new Date().toISOString().slice(0,10);
+  if(!idx.length) return txt.split(/\n\s*\n/).map(function(t){ return {f:hoy,h:'',txt:t.trim()}; }).filter(function(x){ return x.txt; });
+  return idx.map(function(x,k){ return {f:x.f,h:x.h,txt:txt.slice(x.fin,k+1<idx.length?idx[k+1].i:txt.length).trim()}; });
+}
+function alInterpretar(msg){
+  var t=msg.txt, L=t.toLowerCase(), T=alTickers(t), base={id:alHash(msg.f+msg.h+t),f:msg.f,h:msg.h,txt:t};
+  var pct=(L.match(/(?:^|[^\d.,])\d{1,3}\s*%/g)||[]).map(function(x){return parseInt(x.replace(/^[^\d]/,''),10);}).filter(function(x){return x>=5&&x<=100;})[0]||null;
+  // Ratio A/B con "abajo/debajo/arriba/encima de N"
+  var mr=L.match(/(?:abajo|debajo|arriba|encima)\s+de(?:l)?\s+([\d.,]+)/);
+  var ab=t.match(/\*?\b([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\s*\/\s*\*?([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\b/);
+  if(mr&&ab&&ARB_PUNTAS[ab[1].toUpperCase()]&&ARB_PUNTAS[ab[2].toUpperCase()]){
+    var A=ab[1].toUpperCase(), B=ab[2].toUpperCase(), op=/arriba|encima/.test(mr[0])?'>':'<';
+    var compra=null, mh=L.match(/(?:hacia|pasar\s+a|pasen\s+a|comprar)\s+\*?([a-z]{2,5}\d{0,2}[a-z]{0,2})/);
+    if(mh){ var c=mh[1].toUpperCase(); if(c===A||c===B) compra=c; }
+    if(!compra) compra=op==='<'?A:B;
+    var mv=L.match(/volver\s+en\s+([\d.,]+)/);
+    return Object.assign(base,{tipo:'ratio',a:A,b:B,op:op,val:alNum(mr[1],true),compra:compra,pct:pct,volver:mv?alNum(mv[1],true):null});
+  }
+  // Pase: "vender X ... a P1 y comprar Y a P2"
+  var ic=L.indexOf('comprar'), iv=L.search(/vend(er|an|é|e)\b/);
+  if(iv>=0&&ic>iv){
+    var izq=t.slice(0,ic), der=t.slice(ic), tv=alTickers(izq), tc=alTickers(der);
+    var pv=(izq.match(/\ba\s+([\d.,]+)/g)||[]).pop(), pc=(der.match(/\ba\s+([\d.,]+)/)||[])[1];
+    if(tv.length&&tc.length&&pv&&pc) return Object.assign(base,{tipo:'pase',vende:tv[0],compra:tc[0],pv:alNum(pv.replace(/^a\s+/i,'')),pc:alNum(pc),pct:pct});
+  }
+  // Compra a precio
+  if(T.length&&/compr|pag|llev/.test(L)){
+    var mp=L.match(/hasta\s+([\d.,]+)/)||L.match(/\ba\s+([\d.,]+)/);
+    if(mp) return Object.assign(base,{tipo:'compra',t:T[0],px:alNum(mp[1])});
+  }
+  // Venta a precio
+  if(T.length&&/vend/.test(L)){
+    var mq=L.match(/\ba\s+([\d.,]+)/)||L.match(/desde\s+([\d.,]+)/);
+    if(mq) return Object.assign(base,{tipo:'venta',t:T[0],px:alNum(mq[1]),pct:pct});
+  }
+  return null;
+}
+async function alLeer(){
+  var ta=document.getElementById('al-txt'); if(!ta||!ta.value.trim()) return;
+  await arbFetchPuntas(false);
+  var nuevos=0; AL_NOENT=[];
+  alMensajes(ta.value).forEach(function(m){
+    if(!/[\d]/.test(m.txt)) return;
+    var a=alInterpretar(m);
+    if(!a){ AL_NOENT.push(m); return; }
+    if(AL_ITEMS.some(function(x){return x.id===a.id;})) return;
+    a.alta=Date.now(); AL_ITEMS.unshift(a); nuevos++;
+  });
+  ta.value=''; alGuardar(); alPintar();
+  var st=document.getElementById('al-st'); if(st){ st.textContent=nuevos?('✓ '+nuevos+' alerta'+(nuevos===1?'':'s')+' nueva'+(nuevos===1?'':'s')):'No había alertas nuevas'; setTimeout(function(){ st.textContent=''; },4000); }
+}
+// Evaluación con las puntas: {est:'ok'|'no'|'na', dist (% que falta), ahora, det, vende}
+function alEval(a){
+  var P=function(t){ return ARB_PUNTAS[String(t).toUpperCase()]||{}; };
+  var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
+  if(a.tipo==='compra'){ var x=P(a.t).ask; if(!(x>0)) return {est:'na'}; return {est:x<=a.px?'ok':'no',dist:(x/a.px-1)*100,ahora:'vend. '+f(x),det:'Punta vendedora '+f(x)+' · '+f(P(a.t).qa,0)+' VN',vende:null}; }
+  if(a.tipo==='venta'){ var y=P(a.t).bid; if(!(y>0)) return {est:'na'}; return {est:y>=a.px?'ok':'no',dist:(a.px/y-1)*100,ahora:'compr. '+f(y),det:'Punta compradora '+f(y)+' · '+f(P(a.t).qb,0)+' VN',vende:a.t}; }
+  if(a.tipo==='ratio'){
+    var A=P(a.a), B=P(a.b), cA=a.compra===a.a, r=cA?(A.ask>0&&B.bid>0?A.ask/B.bid:0):(A.bid>0&&B.ask>0?A.bid/B.ask:0);
+    if(!(r>0)) return {est:'na'};
+    var ok=a.op==='<'?r<a.val:r>a.val;
+    return {est:ok?'ok':'no',dist:(a.op==='<'?r/a.val-1:a.val/r-1)*100,ahora:f(r,4),det:(cA?'vend. '+a.a+' '+f(A.ask)+' / compr. '+a.b+' '+f(B.bid):'compr. '+a.a+' '+f(A.bid)+' / vend. '+a.b+' '+f(B.ask)),vende:cA?a.b:a.a};
+  }
+  if(a.tipo==='pase'){
+    var V=P(a.vende), C=P(a.compra); if(!(V.bid>0&&C.ask>0)) return {est:'na'};
+    var rr=C.ask/V.bid, obj=a.pc/a.pv;
+    return {est:rr<=obj?'ok':'no',dist:(rr/obj-1)*100,ahora:'compr. '+a.vende+' '+f(V.bid)+' · vend. '+a.compra+' '+f(C.ask),det:'Ratio '+f(rr,4)+' vs '+f(obj,4)+' de la alerta',vende:a.vende};
+  }
+  return {est:'na'};
+}
+function alTexto(a){
+  var f=function(n){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:4}); };
+  if(a.tipo==='compra') return 'Comprar '+a.t+' hasta '+f(a.px);
+  if(a.tipo==='venta') return 'Vender '+(a.pct?a.pct+'% de ':'')+a.t+' desde '+f(a.px);
+  if(a.tipo==='ratio') return 'Ratio '+a.a+'/'+a.b+' '+a.op+' '+f(a.val)+' → '+(a.pct?'rotar '+a.pct+'% ':'pasar ')+'de '+(a.compra===a.a?a.b:a.a)+' a '+a.compra+(a.volver?' (volver en '+f(a.volver)+')':'');
+  if(a.tipo==='pase') return 'Vender '+(a.pct?a.pct+'% de ':'')+a.vende+' a '+f(a.pv)+' y comprar '+a.compra+' a '+f(a.pc);
+  return a.txt;
+}
+function alVigente(a){ var d=(Date.now()-Date.parse(a.f+'T12:00:00'))/86400000; return !a.pausa&&d<=AL_DIAS; }
+function alBorrar(id){ AL_ITEMS=AL_ITEMS.filter(function(a){return a.id!==id;}); alGuardar(); alPintar(); }
+function alPausa(id){ AL_ITEMS.forEach(function(a){ if(a.id===id) a.pausa=!a.pausa; }); alGuardar(); alPintar(); }
+function alValor(id,campo,v){ var n=alNum(v,campo==='val'); if(!isFinite(n)) return; AL_ITEMS.forEach(function(a){ if(a.id===id) a[campo]=n; }); alGuardar(); alPintar(); }
+function alPintar(){
+  var el=document.getElementById('al-body'); if(!el) return;
+  var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
+  var L=AL_ITEMS.map(function(a){ return {a:a,e:alEval(a)}; });
+  L.sort(function(x,y){ var ox=x.e.est==='ok'?0:x.e.est==='no'?1:2, oy=y.e.est==='ok'?0:y.e.est==='no'?1:2; return ox-oy||(x.e.dist||99)-(y.e.dist||99); });
+  var h='';
+  if(!L.length) h='<div class="arb-scan-msg">Pegá arriba los mensajes de WhatsApp (uno o varios juntos, con la fecha y el remitente como los copia WhatsApp) y tocá Leer alertas.</div>';
+  else{
+    h+='<div class="arb-scan-wrap"><table class="arb-scan al-tab"><thead><tr><th>Estado</th><th>Alerta</th><th>Umbral</th><th>Ahora</th><th>Tenés</th><th>Fecha</th><th></th></tr></thead><tbody>';
+    L.forEach(function(o){
+      var a=o.a,e=o.e,vig=alVigente(a), campo=a.tipo==='ratio'?'val':a.tipo==='pase'?'pc':'px', val=a[campo];
+      var ten=e.vende?arbTenencia(e.vende):0;
+      var est=e.est==='ok'?'<span class="arb-estado ok">✓ Se cumple</span>':e.est==='no'?'<span class="al-falta">falta '+f(e.dist)+'%</span>':'<span class="arb-scan-sub">sin punta</span>';
+      h+='<tr class="'+(e.est==='ok'&&vig?'ok':'')+(vig?'':' viejo')+'" title="'+String(a.txt).replace(/"/g,'&quot;').replace(/</g,'&lt;')+'">'+
+        '<td>'+est+'</td><td class="al-txt">'+alTexto(a).replace(/</g,'&lt;')+'</td>'+
+        '<td><input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal"></td>'+
+        '<td>'+(e.ahora||'—')+(e.det?'<span class="arb-scan-sub">'+e.det+'</span>':'')+'</td>'+
+        '<td>'+(e.vende?(ten>0?Math.round(ten).toLocaleString('es-AR')+' '+e.vende:'<span class="arb-scan-sub">sin '+e.vende+'</span>'):'—')+'</td>'+
+        '<td>'+a.f.split('-').reverse().slice(0,2).join('/')+(a.h?' '+a.h:'')+(vig?'':'<span class="arb-scan-sub">'+(a.pausa?'en pausa':'vieja: no avisa')+'</span>')+'</td>'+
+        '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="alPausa(\''+a.id+'\')" title="'+(a.pausa?'Volver a avisar':'No avisar')+'">'+(a.pausa?'▶':'⏸')+'</button> <button class="btn btn-sm" onclick="alBorrar(\''+a.id+'\')" title="Borrar la alerta">✕</button></td></tr>';
+    });
+    h+='</tbody></table></div>';
+  }
+  if(AL_NOENT.length) h+='<div class="al-noent"><b>No entendí '+(AL_NOENT.length===1?'este mensaje':'estos mensajes')+':</b>'+AL_NOENT.map(function(m){ return '<div>“'+String(m.txt).replace(/</g,'&lt;')+'”</div>'; }).join('')+'</div>';
+  h+='<div class="arb-scan-msg">Se comparan con las puntas en vivo (se actualizan cada minuto): para comprar, la punta vendedora; para vender, la compradora; en ratios y pases, el cruce real. Avisa con el cartel y el push cuando se cumple, si la alerta tiene menos de '+AL_DIAS+' días y, cuando hay que vender algo, si tenés ese bono. Pasá el mouse sobre una fila para ver el mensaje original.</div>';
+  el.innerHTML=h;
+}
+function alCard(){
+  if(!alActivo()) return;
+  var cont=document.getElementById('arb-container'); if(!cont) return;
+  if(!document.getElementById('al-card')){
+    var base=cont.closest('.card'); if(!base||!base.parentNode) return;
+    var d=document.createElement('div'); d.className='card'; d.id='al-card'; d.style.marginTop='.6rem';
+    d.innerHTML='<div class="card-header" style="gap:10px;flex-wrap:wrap"><span class="card-title">📲 Alertas</span><span class="smsg" id="al-st"></span></div>'+
+      '<div class="card-body" style="padding:.45rem"><div class="al-in"><textarea id="al-txt" rows="3" placeholder="Pegá acá los mensajes de WhatsApp con las alertas…"></textarea><button class="btn btn-sm btn-a" onclick="alLeer()">Leer alertas</button></div><div id="al-body"></div></div>';
+    base.parentNode.insertBefore(d,base.nextSibling);
+  }
+  alPintar();
+}
+// Para el cartel de avisos: alertas vigentes que se cumplen
+function alAvisos(){
+  if(!alActivo()) return [];
+  var out=[];
+  AL_ITEMS.forEach(function(a){
+    if(!alVigente(a)) return;
+    var e=alEval(a); if(e.est!=='ok') return;
+    if(e.vende&&!(arbTenencia(e.vende)>0)) return;
+    out.push({k:'al|'+a.id,txt:'📲 '+alTexto(a)+' · ahora '+(e.ahora||''),al:true});
+  });
+  return out;
+}
+
 // Arranca solo al cargar la página
-setTimeout(function(){ try{ arbLoad(); arbCloudSync().then(function(){ try{ arbPuntasAuto(); if(arbHayReglas()) arbFetchPuntas(true); arbPushPublicar(); }catch(e){} }); }catch(e){} },6000);
+setTimeout(function(){ try{ arbLoad(); alCargar(); alSync(); arbCloudSync().then(function(){ try{ arbPuntasAuto(); if(arbHayReglas()) arbFetchPuntas(true); arbPushPublicar(); }catch(e){} }); }catch(e){} },6000);
 
 // Umbral de ida/vuelta: como factor (1,082) o como % (108,2). Devuelve el % o NaN.
 function arbCondVal(s){
@@ -7139,6 +7326,7 @@ function arbRender(){
   container.innerHTML=html;
   try{ arbScanCard(); }catch(e){}
   try{ arbCiclosCard(); }catch(e){}
+  try{ alCard(); }catch(e){}
   arbPuntasBar();
   arbFetchPuntas(false);
   arbPuntasAuto();
