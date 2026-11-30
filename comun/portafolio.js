@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=347, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=348, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v348 | 2026-11-30 | Dividendos: 🏁 Bonos y ON vencidos. Detecta los que ya devolvieron todo (último cobro ≥ 80% del VN) y los cierra: separa el cobro en amortización (capital, no es renta) y cupón, y registra una venta al precio de rescate para sacarlos de la cartera. Muestra la ganancia antes de confirmar y se puede deshacer.',
   'v347 | 2026-11-30 | Alertas: ordenadas por fecha y hora (la más nueva arriba) y la más nueva de la misma alerta (mismo tipo y mismos bonos) reemplaza a la anterior, con la marca "reemplaza a la del dd/mm". La hora de WhatsApp se lee en 24 h (antes se perdía el a. m./p. m.).',
   'v346 | 2026-11-30 | Solo GDC: 📲 Alertas en Arbitraje. Se pegan los mensajes de WhatsApp del asesor y la app interpreta compras y ventas a precio, ratios (A/B por arriba o abajo de un valor) y pases (vender X a P1 y comprar Y a P2). Las vigila con las puntas en vivo, muestra cuánto falta y avisa con el cartel y el push cuando se cumplen (alertas de menos de 10 días; si hay que vender, solo si tenés el bono). Se guardan en Supabase (config arb_alertas).',
   'v345 | 2026-11-27 | Historial de ciclos de arbitraje: un resumen por par con el % acumulado (ciclos encadenados), cantidad de ciclos, promedio y mejor ciclo, nominales, ganancia en $ y USD y el último ciclo. Tocando el par se despliega el detalle de cada ciclo con el acumulado hasta ese momento.',
@@ -1110,7 +1111,7 @@ function showPage(id,btn){
   if(CFG.vistaNueva)document.body.classList.toggle('nv-port',id==='portafolio');
   if(id==='tipocambio') tcRender();
   if(btn)btn.classList.add('active');
-  if(id==='tracker'){ initTracker(); try{dnRender();}catch(e){} }
+  if(id==='tracker'){ initTracker(); try{dnRender();}catch(e){} try{vencCard();}catch(e){} }
   if(id==='dividendos') divPopulateSelect();
   if(id==='movimientos') resetMFechaHoy();
   if(id==='arbitraje'){ arbRender(); try{arbCloudSync();}catch(e){} try{alSync();}catch(e){} var _av=document.getElementById('arb-aviso'); if(_av) _av.remove(); }
@@ -3205,7 +3206,7 @@ function renderMovimientos(){
     }
     return '<tr>'+
       '<td class="mono">'+m.fecha+'</td>'+
-      '<td><span class="badge badge-'+(m.divAcc?'dividendo':m.tipo)+'"'+(m.divAcc?' title="Dividendo pagado en acciones: suma cantidad sin costo (baja el PPC)"':'')+'>'+(m.divAcc?'div. en acciones':m.tipo)+'</span></td>'+
+      '<td><span class="badge badge-'+(m.divAcc?'dividendo':m.tipo)+'"'+(m.divAcc?' title="Dividendo pagado en acciones: suma cantidad sin costo (baja el PPC)"':'')+'>'+(m.divAcc?'div. en acciones':m.venc?'vencimiento':m.tipo)+'</span></td>'+
       '<td><span class="mkt">'+mLabel+'</span></td>'+
       '<td style="font-weight:600">'+m.ticker+_movProbIcon(m)+((m.cartera==='cocos')?' <span style="font-size:.55rem;font-weight:600;padding:1px 5px;border-radius:8px;background:#2a1650;color:#c9a6ff;border:1px solid #5b2f8f">COCOS</span>':(m.cartera==='vetajeep')?' <span style="font-size:.55rem;font-weight:600;padding:1px 5px;border-radius:8px;background:#2b2410;color:#e0c674;border:1px solid #5c4a1f">VETAJEEP</span>':'')+'</td>'+
       '<td class="mono">'+(m.qty||'')+'</td>'+
@@ -7470,6 +7471,103 @@ function trkToggleEye(){
 }
 
 function trkFmt2(n){return parseFloat(n).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+
+
+// ── 🏁 Cerrar por vencimiento (bonos y ON que ya devolvieron todo) ──
+// Separa el último cobro en amortización (capital = VN × precio de rescate, informativo, no toca el PPC)
+// y renta (el cupón, que sigue bajando el PPC), y registra una venta de toda la tenencia al precio de
+// rescate para sacarla de la cartera. Se puede deshacer.
+var _vencSel=null;
+function _vencISO(f){ if(!f) return ''; if(f.indexOf('-')>0) return f; var p=f.split('/'); return p.length===3?p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0'):''; }
+function vencCandidatos(){
+  var out=[];
+  try{ getPositions().forEach(function(p){
+    if(!(p.qty>0.5)||(p.mercado!=='BONOS'&&p.mercado!=='ON')) return;
+    var cob=(TRK.divs||[]).filter(function(d){ return d.ticker===p.ticker&&d.estado!=='pendiente'; })
+      .sort(function(a,b){ return _vencISO(a.fecha)<_vencISO(b.fecha)?1:-1; });
+    var u=cob[0], usd=u?(divUSD(u)||u.montoUSD||0):0;
+    // parece vencido si el último cobro es casi todo el VN (≥ 80%)
+    out.push({t:p.ticker,q:p.qty,mk:p.mercado,cob:u||null,cobUSD:usd,venc:!!(u&&usd>=p.qty*0.8)});
+  }); }catch(e){}
+  return out.sort(function(a,b){ return (b.venc?1:0)-(a.venc?1:0)||a.t.localeCompare(b.t); });
+}
+function vencPlan(t,fechaIso,rescPct){
+  var c=vencCandidatos().filter(function(x){ return x.t===t; })[0]; if(!c) return null;
+  var resc=(isFinite(rescPct)?rescPct:100)/100, amort=c.q*resc, cob=c.cob, cobUSD=c.cobUSD;
+  var usaCob=!!(cob&&cobUSD>=amort*0.8&&(!fechaIso||Math.abs(Date.parse(_vencISO(cob.fecha))-Date.parse(fechaIso))<=20*86400000));
+  var renta=usaCob?Math.max(0,cobUSD-amort):0;
+  var pos=getPositions().filter(function(p){ return p.ticker===t; })[0];
+  var costo=pos?pos.costUSDpuro:0;
+  // ganancia: lo que vuelve (amortización) − costo que queda después de que la renta baje el PPC
+  var gan=amort-(costo-renta);
+  return {t:t,q:c.q,mk:c.mk,fecha:fechaIso||(cob?_vencISO(cob.fecha):new Date().toISOString().slice(0,10)),resc:resc,amort:amort,renta:renta,cob:usaCob?cob:null,cobUSD:usaCob?cobUSD:0,costo:costo,gan:gan};
+}
+function vencCerrar(t,fechaIso,rescPct){
+  var P=vencPlan(t,fechaIso,rescPct); if(!P) return null;
+  var fecha=P.fecha.split('-').reverse().join('/'), tc=getTC(fecha,P.mk)||(typeof MEP_HOY!=='undefined'?MEP_HOY:0);
+  var vid=Date.now(), orig=null, amId=null;
+  if(P.cob){
+    var d=P.cob; orig=JSON.parse(JSON.stringify(d));
+    if(P.renta>0.005){
+      var fac=P.renta/P.cobUSD;
+      d.monto=Math.round((d.monto||0)*fac*100)/100; d.montoUSD=Math.round(P.renta*100)/100; if(d.montoPPC!=null) d.montoPPC=d.montoUSD;
+      d.tipo='RENTA';
+    } else { d.tipo='AMORT'; d.pncApplied=false; d.pncTarget=null; }
+    if(P.renta>0.005){
+      amId=vid+1;
+      TRK.divs.unshift({id:amId,ticker:t,fecha:d.fecha,moneda:'USD',monto:Math.round(P.amort*100)/100,montoUSD:Math.round(P.amort*100)/100,cclUsado:null,acciones:null,tipo:'AMORT',pncApplied:false,pncTarget:null,venc:vid});
+    }
+    trkSave();
+  }
+  var precioARS=isBonoUSDDirecto(t)?P.resc:P.resc*tc;
+  movimientos.push({id:vid,fecha:fecha,tipo:'venta',mercado:P.mk,ticker:t,qty:P.q,precioARS:precioARS,ccl:tc,ratio:1,precioUSD:P.resc,comision:0,comisionPct:0,
+    notas:'Vencimiento (rescate al '+(P.resc*100).toLocaleString('es-AR')+'%)',venc:{cobId:orig?orig.id:null,orig:orig,amId:amId},
+    cartera:(typeof CARTERA_ACTIVA!=='undefined'&&CARTERA_ACTIVA)||'principal'});
+  saveAndRender();
+  try{ trkRender(); }catch(e){}
+  return P;
+}
+function vencDeshacer(vid){
+  var m=movimientos.filter(function(x){ return x.id===vid&&x.venc; })[0]; if(!m) return false;
+  var v=m.venc;
+  if(v.amId) TRK.divs=TRK.divs.filter(function(d){ return d.id!==v.amId; });
+  if(v.orig){ TRK.divs=TRK.divs.map(function(d){ return d.id===v.orig.id?v.orig:d; }); }
+  if(v.amId||v.orig) trkSave();
+  movimientos=movimientos.filter(function(x){ return x.id!==vid; });
+  saveAndRender();
+  try{ trkRender(); }catch(e){}
+  return true;
+}
+function vencCard(){
+  var pg=document.getElementById('page-tracker'); if(!pg) return;
+  var card=document.getElementById('venc-card');
+  if(!card){ card=document.createElement('div'); card.className='card'; card.id='venc-card'; card.style.marginBottom='.8rem'; pg.insertBefore(card,pg.firstChild); }
+  var C=vencCandidatos(), cerrados=(movimientos||[]).filter(function(m){ return m&&m.venc&&(typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA); });
+  var vc=C.filter(function(x){return x.venc;});
+  var u2=function(n){ return 'USD '+(n||0).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  var n0=function(n){ return Math.round(n).toLocaleString('es-AR'); };
+  var h='<div class="card-header" style="gap:10px;flex-wrap:wrap"><span class="card-title">🏁 Bonos y ON vencidos</span>'+
+    '<span class="smsg" style="font-size:.7rem;color:var(--text3)">Cerrá los que ya devolvieron todo: separa capital y cupón del último cobro y los saca de la cartera</span></div><div class="card-body" style="padding:.5rem">';
+  if(vc.length){
+    vc.forEach(function(x){ h+='<div class="venc-row"><b>'+x.t+'</b> · '+n0(x.q)+' VN · último cobro '+(x.cob?x.cob.fecha.split('-').reverse().join('/'):'')+' '+u2(x.cobUSD)+' <span class="venc-tag">parece vencido</span> <button class="btn btn-sm btn-a" onclick="vencAbrir(\''+x.t+'\')">Cerrar por vencimiento</button></div>'; });
+  } else h+='<div class="venc-row" style="color:var(--text3)">No hay bonos ni ON que parezcan vencidos (último cobro casi igual a todo el VN).</div>';
+  var otros=C.filter(function(x){return !x.venc;});
+  if(otros.length) h+='<div class="venc-row" style="color:var(--text3)">¿Otro que venció? <select id="venc-otro">'+otros.map(function(x){ return '<option value="'+x.t+'">'+x.t+' ('+n0(x.q)+' VN)</option>'; }).join('')+'</select> <button class="btn btn-sm" onclick="vencAbrir(document.getElementById(\'venc-otro\').value)">Cerrar…</button></div>';
+  if(_vencSel){
+    var P=vencPlan(_vencSel.t,_vencSel.f,_vencSel.r);
+    if(P) h+='<div class="venc-plan"><div><b>'+P.t+'</b> · fecha <input type="date" value="'+P.fecha+'" onchange="_vencSel.f=this.value;vencCard()"> · rescate <input type="number" value="'+(P.resc*100)+'" step="0.01" style="width:70px" onchange="_vencSel.r=parseFloat(this.value);vencCard()"> % del VN</div>'+
+      '<table class="venc-tab"><tr><td>Devuelve de capital (amortización)</td><td>'+n0(P.q)+' VN × '+(P.resc).toLocaleString('es-AR')+' = <b>'+u2(P.amort)+'</b></td></tr>'+
+      (P.cob?'<tr><td>Cobro del '+P.cob.fecha.split('-').reverse().join('/')+' ('+u2(P.cobUSD)+')</td><td>se separa en '+u2(P.amort)+' de amortización + <b>'+u2(P.renta)+'</b> de renta</td></tr>':'<tr><td>Cobro final</td><td>no encontré un cobro cargado para separar: solo se registra la venta al rescate</td></tr>')+
+      '<tr><td>Venta</td><td>'+n0(P.q)+' VN a '+(P.resc).toLocaleString('es-AR')+' USD el '+P.fecha.split('-').reverse().join('/')+' (sale de la cartera)</td></tr>'+
+      '<tr><td>Ganancia de la operación</td><td><b style="color:'+(P.gan>=0?'var(--accent)':'var(--red)')+'">'+(P.gan>=0?'+':'−')+u2(Math.abs(P.gan))+'</b> (con todos los cupones cobrados)</td></tr></table>'+
+      '<div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn btn-sm" onclick="_vencSel=null;vencCard()">Cancelar</button><button class="btn btn-sm btn-a" onclick="vencConfirmar()">✔ Confirmar cierre</button></div></div>';
+  }
+  if(cerrados.length) h+='<div class="venc-row" style="margin-top:6px;color:var(--text3)">Cerrados: '+cerrados.map(function(m){ return m.ticker+' ('+m.fecha+') <a href="#" onclick="if(confirm(\'¿Deshacer el cierre de '+m.ticker+'? Vuelve a la cartera y el cobro queda como estaba.\'))vencDeshacer('+m.id+');return false">deshacer</a>'; }).join(' · ')+'</div>';
+  card.innerHTML=h+'</div>';
+}
+function vencAbrir(t){ _vencSel={t:t,f:null,r:100}; vencCard(); }
+function vencConfirmar(){ if(!_vencSel) return; var P=vencCerrar(_vencSel.t,_vencSel.f||undefined,_vencSel.r); _vencSel=null; vencCard();
+  var st=document.getElementById('trk-add-status'); if(st&&P) flash(st,'✓ '+P.t+' cerrado por vencimiento',false); }
 
 function trkRender(){
   var tbody=document.getElementById('trk-tbody');
@@ -12972,7 +13070,7 @@ function _diaInputs(){
   });
 }
 function _diaMovs(){
-  return (movimientos||[]).filter(function(m){return m&&!m.divAcc&&(m.tipo==='compra'||m.tipo==='venta')&&m.ticker&&m.owner!=='cristian'&&(typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA);});
+  return (movimientos||[]).filter(function(m){return m&&!m.divAcc&&!m.venc&&(m.tipo==='compra'||m.tipo==='venta')&&m.ticker&&m.owner!=='cristian'&&(typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA);});
 }
 function _diaEdad(m){var f=_phIso(m.fecha);if(!f)return 0;return Math.floor((Date.now()-new Date(f+'T12:00:00').getTime())/864e5);}
 function diaPendientes(){return _diaMovs().filter(function(m){return m.porque&&!m.porqueRev&&_diaEdad(m)>=DIA_DIAS;}).length;}
