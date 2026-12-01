@@ -569,6 +569,8 @@ html.nv-pre #page-portafolio::before{content:"Cargando cartera…";display:block
     <button class="nav-item" onclick="showPage(&#39;rendanual&#39;,this)"><span>📈</span>Rend. Anual</button>
     <button class="nav-item" onclick="showPage(&#39;comparacion&#39;,this)"><span>⇔</span>Comparación</button>
     <button class="nav-item" onclick="showPage(&#39;recomendaciones&#39;,this)"><span>💡</span>Recomendaciones</button>
+    <button class="nav-item" onclick="showPage(&#39;senales&#39;,this)"><span>📡</span>Señales técnicas</button>
+    <button class="nav-item" onclick="showPage(&#39;senviejas&#39;,this)"><span>🗄️</span>Señales viejas</button>
     <div class="nav-sec">Cambios</div>
     <button class="nav-item" onclick="showPage(&#39;targets&#39;,this)"><span>◎</span>P. Venta</button>
     <button class="nav-item" onclick="showPage(&#39;rubros&#39;,this)"><span>🏷</span>Rubros</button>
@@ -1591,6 +1593,21 @@ html.nv-pre #page-portafolio::before{content:"Cargando cartera…";display:block
       </div>
     </div>
     
+    <div class="page" id="page-senales">
+      <div class="card" style="padding:12px 16px;margin-bottom:.8rem;font-size:.78rem;line-height:1.6">
+        <b>📡 Señales técnicas</b> <span style="color:var(--text3)">· paquete de señales de InversionesMark</span><br>
+        Solo avisan las señales que <b>aprobó el laboratorio</b> (las demás se ven como "sin validar"). La primera vez tocá <b>Correr laboratorio</b>: tarda varios minutos.
+        En el Portafolio, el chip 🟢/🔴 al lado de cada acción y el botón 📊 abren el panel con las señales, su historial y la simulación de Montecarlo.
+      </div>
+      <div id="sen-laboratorio"></div>
+      <div id="sen-seguimiento" style="margin-top:.8rem"></div>
+    </div>
+    <div class="page" id="page-senviejas">
+      <div class="card" style="padding:12px 16px;margin-bottom:.8rem;font-size:.78rem;line-height:1.6">
+        <b>🗄️ Señales viejas</b> <span style="color:var(--text3)">· las que usaba la app hasta v351</span><br>
+        RSI, EMA200, MACD, Koncorde, divergencias y señal combinada, con su backtest, variables y seguimiento real. Se siguen calculando, pero ya no se muestran en el Portafolio: quedan acá por si las necesitás.
+      </div>
+    </div>
     <div class="page" id="page-recomendaciones">
       <div class="card">
         <div class="card-header">
@@ -1686,7 +1703,9 @@ html.nv-pre #page-portafolio::before{content:"Cargando cartera…";display:block
 window.PORTFOLIO_CONFIG={id:'gdc', comisionBonos:0, nombre:'GDC', vistaNueva:true, persona:'Gastón', vistaFamiliar:true, simRetiro:true, push:true, aportes:true, periodoInicio:'01-01', rendAnual:{'2023':300,'2024':70,'2025':22.91}, histPrevio:[['2023-01-01',2000,2000],['2023-12-31',6108,2000],['2024-01-01',49946,49946],['2024-12-31',166488,49946],['2025-01-01',166488,166488],['2025-12-31',209441,166488]], supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzdG5zZXVmenlhdmdkb3ZyZWh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NzU0MTYsImV4cCI6MjA5MTM1MTQxNn0.0mmKvfCM_HoBJjbIhFzM5TeKEc-LphQwEXNjHqV_CfU'};
 </script>
 <script src="../comun/datos.js?d=6"></script>
-<script src="../comun/portafolio.min.js?v=351"></script>
+<script src="../comun/portafolio.min.js?v=352"></script>
+<script src="../comun/senales-pack.js?v=1"></script>
+<script src="../comun/senales-gdc.js?v=1"></script>
 <script>
 /* ── RENDIMIENTO ANUAL ── */
 (function(){

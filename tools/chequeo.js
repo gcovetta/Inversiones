@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const HTMLS = ['GDC/PortafolioGDC.html', 'Ana/PortafolioAna2.html', 'Hilda/PortafolioHilda.html', 'Juli/PortafolioJuli.html', 'Omar/PortafolioOmar2.html'];
 const OTROS_HTML = ['index.html', 'vista.html'];
-const JS = ['comun/portafolio.js', 'comun/portafolio.min.js', 'comun/datos.js', 'comun/mapa_mundo.js', 'sw.js'];
+const JS = ['comun/portafolio.js', 'comun/portafolio.min.js', 'comun/datos.js', 'comun/mapa_mundo.js', 'comun/senales-pack.js', 'comun/senales-gdc.js', 'sw.js'];
 const GH = !!process.env.GITHUB_ACTIONS;
 let errores = 0, avisos = 0;
 const ok = (m) => console.log('  ✓ ' + m);
