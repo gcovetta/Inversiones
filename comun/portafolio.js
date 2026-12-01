@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=354, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=355, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v355 | 2026-12-01 | Alertas: el reintento de los mensajes no entendidos espera a tener los precios cargados (antes podía correr antes y no reconocer los tickers).',
   'v354 | 2026-12-01 | Alertas: dos cuadros separados (🛒 compra y venta / ⇄ arbitrajes). Entiende los pases sin precio ("vender X y pasarse a Y", a mercado: avisa el día que llegan), el objetivo y el stop de las compras, y separa los avisos de corte de cupón y de dividendos (📰 Avisos del asesor) de los mensajes que no entiende. Reintenta los que no había entendido.',
   'v353 | 2026-12-01 | Solo GDC: al abrir la fila de una acción, el detalle de señales usa el panel nuevo (📊 Ver panel + señal validada por el laboratorio) en lugar del de las señales viejas.',
   'v352 | 2026-12-01 | Solo GDC: señales técnicas nuevas (paquete de señales de InversionesMark): solapa 📡 Señales técnicas con laboratorio, lista de seguimiento con semáforo y zona de compra, panel 📊 con Montecarlo, y chips de señales validadas en el Portafolio. Las señales anteriores (RSI, EMA200, MACD, Koncorde, divergencias, combinada) pasan a la solapa 🗄️ Señales viejas y dejan de mostrarse en el Portafolio.',
@@ -7091,10 +7092,13 @@ function alReintentar(){
 function alNoEntBorrar(i){ AL_NOENT.splice(i,1); alGuardar(); alPintar(); }
 // 📥 Mensajes que manda el script de WhatsApp Web (función "alertas_in" → config 'al_inbox')
 var _alInboxBusy=false;
+var _alReintento=false;
 async function alInbox(){
   if(!alActivo()||_alInboxBusy||typeof SUPABASE_URL==='undefined') return;
   _alInboxBusy=true;
   try{
+    // una vez por sesión, con los precios ya cargados, reintenta los mensajes que no se habían entendido
+    if(!_alReintento&&ARB_PUNTAS_TS&&AL_NOENT.some(function(m){return !m.info;})){ _alReintento=true; if(alReintentar()) { alPintar(); try{ arbChequearAvisos(); }catch(e){} } }
     var r=await fetch(SUPABASE_URL+'/rest/v1/config?key=eq.al_inbox&select=value',{headers:sbHeaders()});
     var d=await r.json(), c=d&&d[0]&&d[0].value; if(typeof c==='string'){ try{ c=JSON.parse(c); }catch(e){ c=null; } }
     if(!c||!Array.isArray(c.items)){ _alInboxBusy=false; return; }
@@ -7226,7 +7230,7 @@ function alAvisos(){
 }
 
 // Arranca solo al cargar la página
-setTimeout(function(){ try{ arbLoad(); alCargar(); alSync().then(function(){ return arbFetchPuntas(false); }).then(function(){ try{ alReintentar(); }catch(e){} return alInbox(); }); arbCloudSync().then(function(){ try{ arbPuntasAuto(); if(arbHayReglas()) arbFetchPuntas(true); arbPushPublicar(); }catch(e){} }); }catch(e){} },6000);
+setTimeout(function(){ try{ arbLoad(); alCargar(); alSync().then(function(){ return arbFetchPuntas(false); }).then(alInbox); arbCloudSync().then(function(){ try{ arbPuntasAuto(); if(arbHayReglas()) arbFetchPuntas(true); arbPushPublicar(); }catch(e){} }); }catch(e){} },6000);
 
 // Umbral de ida/vuelta: como factor (1,082) o como % (108,2). Devuelve el % o NaN.
 function arbCondVal(s){
