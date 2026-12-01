@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=352, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=353, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v353 | 2026-12-01 | Solo GDC: al abrir la fila de una acción, el detalle de señales usa el panel nuevo (📊 Ver panel + señal validada por el laboratorio) en lugar del de las señales viejas.',
   'v352 | 2026-12-01 | Solo GDC: señales técnicas nuevas (paquete de señales de InversionesMark): solapa 📡 Señales técnicas con laboratorio, lista de seguimiento con semáforo y zona de compra, panel 📊 con Montecarlo, y chips de señales validadas en el Portafolio. Las señales anteriores (RSI, EMA200, MACD, Koncorde, divergencias, combinada) pasan a la solapa 🗄️ Señales viejas y dejan de mostrarse en el Portafolio.',
   'v351 | 2026-11-30 | Solo GDC: las alertas llegan solas desde WhatsApp Web. Un script de Tampermonkey (tools/whatsapp-alertas.user.js) lee los chats 🚨Alertas Renta Fija Full y 🚨Alertas Renta Variable SD y los manda a la función alertas_in de Supabase; la app los levanta cada minuto, los interpreta y los vigila (marca RF/RV). Muestra cuándo fue el último contacto del script y avisa si en horario de mercado pasa más de 1 h sin datos. Los mensajes que no entiende quedan guardados para revisarlos.',
   'v350 | 2026-11-30 | Cerrar por vencimiento: los cupones cobrados de ese bono pasan a sumar a la ganancia de la venta (la posición ya no existe), así la ganancia realizada queda completa. Deshacer los vuelve a dejar bajando el PPC.',
@@ -11868,7 +11869,7 @@ function nvRender(){
     (function(){var x=_valOn()&&_valOk(o)?_valDe(o.t):null;if(!x)return '';var nf=function(v){return v.toLocaleString('es-AR',{maximumFractionDigits:v<100?2:0});};
      return (x.pe>0?'<div><div class="nvlbl">P/E vs mediana 5 años</div><b>'+x.pe.toFixed(1).replace('.',',')+'</b> '+_valPill(x)+'</div>':'')+(x.pos!=null?'<div><div class="nvlbl">52 semanas (USD)</div><b>'+nf(x.lo)+' – '+nf(x.hi)+'</b> <span style="font-size:.7rem;color:var(--text2)">'+(x.dmax<0?'−':'')+Math.abs(x.dmax).toFixed(1).replace('.',',')+'% del máx.</span></div>':'');})()+
     '<div style="margin-left:auto;align-self:center;display:flex;gap:6px">'+(typeof _bcEs==='function'&&_bcEs(o.t)?'<span class="nvchip" onclick="event.stopPropagation();bcModal(\''+o.t+'\')">📈 TIR CER</span>':(typeof _hdEs==='function'&&_hdEs(o.t)?'<span class="nvchip" onclick="event.stopPropagation();hdModal(\''+o.t+'\')">📈 TIR USD</span>':''))+'<span class="nvchip" onclick="event.stopPropagation();ppcHist(\''+o.t+'\')">🧾 Historia del PPC</span><span class="nvchip" onclick="event.stopPropagation();nvComprar(\''+o.t+'\')">🛒 Comprar</span><span class="nvchip" onclick="event.stopPropagation();nvVender(\''+o.t+'\')">💸 Vender</span></div>'+
-    '</div>'+(typeof semFilaDet==='function'?semFilaDet(o.t):'')+(typeof tecFilaDet==='function'?tecFilaDet(o.t):'')+'</td></tr>';
+    '</div>'+(typeof semFilaDet==='function'?semFilaDet(o.t):'')+(window.SEN_NUEVAS?(o.rv?'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0"><b>📡 Señales técnicas</b><span class="nvchip" style="cursor:pointer" onclick="event.stopPropagation();stAbrir(\''+o.t+'\')">📊 Ver panel</span>'+((typeof ST_CHIP!=='undefined'&&ST_CHIP[o.t])||'<span style="color:var(--text3);font-size:.72rem">sin señal validada por el laboratorio</span>')+'</div>':''):(typeof tecFilaDet==='function'?tecFilaDet(o.t):''))+'</td></tr>';
    it.push({r:r});});});
  var tb=function(arr){return '<div class="nvtw"><table>'+h+arr.join('')+'</tbody></table></div>';},nA=it.filter(function(x){return x.r;}).length;
  var dos=window.innerWidth>=1500&&nA>12,out;try{if(_portBlurred)root.classList.add('port-blurred');}catch(e){}
