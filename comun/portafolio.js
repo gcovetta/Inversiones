@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=350, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=351, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v351 | 2026-11-30 | Solo GDC: las alertas llegan solas desde WhatsApp Web. Un script de Tampermonkey (tools/whatsapp-alertas.user.js) lee los chats 🚨Alertas Renta Fija Full y 🚨Alertas Renta Variable SD y los manda a la función alertas_in de Supabase; la app los levanta cada minuto, los interpreta y los vigila (marca RF/RV). Muestra cuándo fue el último contacto del script y avisa si en horario de mercado pasa más de 1 h sin datos. Los mensajes que no entiende quedan guardados para revisarlos.',
   'v350 | 2026-11-30 | Cerrar por vencimiento: los cupones cobrados de ese bono pasan a sumar a la ganancia de la venta (la posición ya no existe), así la ganancia realizada queda completa. Deshacer los vuelve a dejar bajando el PPC.',
   'v349 | 2026-11-30 | Cerrar por vencimiento: la ganancia que muestra antes de confirmar ahora descuenta bien el cobro final que ya había bajado el PPC.',
   'v348 | 2026-11-30 | Dividendos: 🏁 Bonos y ON vencidos. Detecta los que ya devolvieron todo (último cobro ≥ 80% del VN) y los cierra: separa el cobro en amortización (capital, no es renta) y cupón, y registra una venta al precio de rescate para sacarlos de la cartera. Muestra la ganancia antes de confirmar y se puede deshacer.',
@@ -1116,7 +1117,7 @@ function showPage(id,btn){
   if(id==='tracker'){ initTracker(); try{dnRender();}catch(e){} try{vencCard();}catch(e){} }
   if(id==='dividendos') divPopulateSelect();
   if(id==='movimientos') resetMFechaHoy();
-  if(id==='arbitraje'){ arbRender(); try{arbCloudSync();}catch(e){} try{alSync();}catch(e){} var _av=document.getElementById('arb-aviso'); if(_av) _av.remove(); }
+  if(id==='arbitraje'){ arbRender(); try{arbCloudSync();}catch(e){} try{alSync().then(alInbox);}catch(e){} var _av=document.getElementById('arb-aviso'); if(_av) _av.remove(); }
   if(id==='rotaciones') rotRender();
   if(id==='balances') balRender();
   if(id==='evolucion') evoRender();
@@ -6564,6 +6565,7 @@ function arbPuntasAuto(){
     var abierta=pg&&pg.classList.contains('active');
     var notif=typeof Notification!=='undefined'&&Notification.permission==='granted';
     if(document.hidden&&!notif) return;
+    try{ alInbox(); }catch(e){}
     if(abierta||arbHayReglas()) arbFetchPuntas(true);
   },60000);
 }
@@ -6942,24 +6944,24 @@ function arbCicloMostrarTodos(){ ARB_IGN={}; arbSave(); arbCiclosCard(); }
 // Tipos: compra (punta vendedora ≤ precio), venta (punta compradora ≥ precio),
 // ratio A/B (< o > un valor; se calcula con el cruce real: compro a la vendedora y vendo a la compradora)
 // y pase (vender X a P1 y comprar Y a P2 → vendedora Y / compradora X ≤ P2/P1).
-var AL_ITEMS=[], AL_NOENT=[], _alCloudT=null, AL_DIAS=10;
+var AL_ITEMS=[], AL_NOENT=[], AL_VISTOS={}, AL_WA={ping:0,n:0,script:''}, _alCloudT=null, AL_DIAS=10;
 function alActivo(){ return typeof CFG!=='undefined'&&CFG.id==='gdc'; }
 function alGuardar(){
-  try{ localStorage.setItem(PFX+'al_items',JSON.stringify(AL_ITEMS)); localStorage.setItem(PFX+'al_ts',String(Date.now())); }catch(e){}
+  try{ localStorage.setItem(PFX+'al_items',JSON.stringify(AL_ITEMS)); localStorage.setItem(PFX+'al_vistos',JSON.stringify(AL_VISTOS)); localStorage.setItem(PFX+'al_noent',JSON.stringify(AL_NOENT)); localStorage.setItem(PFX+'al_ts',String(Date.now())); }catch(e){}
   if(typeof sbSetConfig!=='function') return;
   clearTimeout(_alCloudT);
-  _alCloudT=setTimeout(function(){ try{ sbSetConfig('arb_alertas',{ts:Date.now(),items:AL_ITEMS}); }catch(e){} },2000);
+  _alCloudT=setTimeout(function(){ try{ sbSetConfig('arb_alertas',{ts:Date.now(),items:AL_ITEMS,vistos:AL_VISTOS,noent:AL_NOENT}); }catch(e){} },2000);
   try{ arbPushPublicar(); }catch(e){}
 }
-function alCargar(){ try{ var s=localStorage.getItem(PFX+'al_items'); if(s) AL_ITEMS=JSON.parse(s)||[]; }catch(e){} }
+function alCargar(){ try{ var s=localStorage.getItem(PFX+'al_items'); if(s) AL_ITEMS=JSON.parse(s)||[]; var v=localStorage.getItem(PFX+'al_vistos'); if(v) AL_VISTOS=JSON.parse(v)||{}; var n=localStorage.getItem(PFX+'al_noent'); if(n) AL_NOENT=JSON.parse(n)||[]; }catch(e){} }
 async function alSync(){
   if(!alActivo()||typeof sbGetConfig!=='function') return;
   try{
     var c=await sbGetConfig('arb_alertas'); if(typeof c==='string'){ try{ c=JSON.parse(c); }catch(e){ c=null; } }
     var lts=0; try{ lts=+localStorage.getItem(PFX+'al_ts')||0; }catch(e){}
     if(c&&Array.isArray(c.items)&&(+c.ts||0)>lts){
-      AL_ITEMS=c.items;
-      try{ localStorage.setItem(PFX+'al_items',JSON.stringify(AL_ITEMS)); localStorage.setItem(PFX+'al_ts',String(+c.ts)); }catch(e){}
+      AL_ITEMS=c.items; if(c.vistos) AL_VISTOS=c.vistos; if(Array.isArray(c.noent)) AL_NOENT=c.noent;
+      try{ localStorage.setItem(PFX+'al_items',JSON.stringify(AL_ITEMS)); localStorage.setItem(PFX+'al_vistos',JSON.stringify(AL_VISTOS)); localStorage.setItem(PFX+'al_noent',JSON.stringify(AL_NOENT)); localStorage.setItem(PFX+'al_ts',String(+c.ts)); }catch(e){}
       alPintar();
     } else if(AL_ITEMS.length&&(!c||lts>(+c.ts||0))) alGuardar();
   }catch(e){}
@@ -7051,12 +7053,12 @@ function alOrdenar(){ AL_ITEMS.sort(function(x,y){ return alOrden(x)<alOrden(y)?
 async function alLeer(){
   var ta=document.getElementById('al-txt'); if(!ta||!ta.value.trim()) return;
   await arbFetchPuntas(false);
-  var cnt={nueva:0,reemplazo:0,vieja:0}; AL_NOENT=[];
+  var cnt={nueva:0,reemplazo:0,vieja:0};
   var leidas=[];
   alMensajes(ta.value).forEach(function(m){
     if(!/[\d]/.test(m.txt)) return;
     var a=alInterpretar(m);
-    if(!a){ AL_NOENT.push(m); return; }
+    if(!a){ alNoEnt(m); return; }
     leidas.push(a);
   });
   // de la más vieja a la más nueva, así cada una reemplaza a la anterior de la misma alerta
@@ -7066,6 +7068,49 @@ async function alLeer(){
   if(st){ var p=[]; if(cnt.nueva) p.push(cnt.nueva+' nueva'+(cnt.nueva===1?'':'s')); if(cnt.reemplazo) p.push(cnt.reemplazo+' reemplaz'+(cnt.reemplazo===1?'ó a una anterior':'aron a anteriores')); if(cnt.vieja) p.push(cnt.vieja+' ya estaba'+(cnt.vieja===1?'':'n')+' o había una más nueva');
     st.textContent=p.length?'✓ '+p.join(' · '):'No había alertas'; setTimeout(function(){ st.textContent=''; },6000); }
 }
+function alNoEnt(m){ if(AL_NOENT.some(function(x){return x.txt===m.txt;})) return; AL_NOENT.unshift({f:m.f,h:m.h,txt:m.txt,chat:m.chat||''}); AL_NOENT=AL_NOENT.slice(0,15); }
+function alNoEntBorrar(i){ AL_NOENT.splice(i,1); alGuardar(); alPintar(); }
+// 📥 Mensajes que manda el script de WhatsApp Web (función "alertas_in" → config 'al_inbox')
+var _alInboxBusy=false;
+async function alInbox(){
+  if(!alActivo()||_alInboxBusy||typeof SUPABASE_URL==='undefined') return;
+  _alInboxBusy=true;
+  try{
+    var r=await fetch(SUPABASE_URL+'/rest/v1/config?key=eq.al_inbox&select=value',{headers:sbHeaders()});
+    var d=await r.json(), c=d&&d[0]&&d[0].value; if(typeof c==='string'){ try{ c=JSON.parse(c); }catch(e){ c=null; } }
+    if(!c||!Array.isArray(c.items)){ _alInboxBusy=false; return; }
+    AL_WA={ping:+c.ping||0,n:c.items.length,script:c.script||''};
+    var nuevos=c.items.filter(function(x){ return !AL_VISTOS[x.id]; });
+    if(nuevos.length){
+      await arbFetchPuntas(false);
+      var leidas=[], cnt=0;
+      nuevos.forEach(function(x){
+        AL_VISTOS[x.id]=1;
+        var m=alMensajes(String(x.pre||'')+String(x.txt||''))[0]||{f:new Date().toISOString().slice(0,10),h:'',txt:String(x.txt||'')};
+        if(m.txt.length<String(x.txt||'').length) m.txt=String(x.txt||'');
+        m.chat=/variable/i.test(x.chat)?'RV':/fija/i.test(x.chat)?'RF':'';
+        if(!/\d/.test(m.txt)) return;
+        var a=alInterpretar(m);
+        if(!a){ alNoEnt(m); return; }
+        a.chat=m.chat; a.via='wa'; leidas.push(a);
+      });
+      leidas.sort(function(x,y){ return alOrden(x)<alOrden(y)?-1:1; }).forEach(function(a){ if(alAgregar(a)!=='vieja') cnt++; });
+      // solo se recuerdan los que siguen en el buzón
+      var ids={}; c.items.forEach(function(x){ ids[x.id]=1; }); Object.keys(AL_VISTOS).forEach(function(k){ if(!ids[k]) delete AL_VISTOS[k]; });
+      alOrdenar(); alGuardar(); alPintar();
+      if(cnt){ try{ arbChequearAvisos(); }catch(e){} }
+    } else alPintar();
+  }catch(e){}
+  _alInboxBusy=false;
+}
+function alWaEstado(){
+  if(!AL_WA.ping) return '<span class="al-wa off">📥 WhatsApp Web: todavía no se conectó el script</span>';
+  var min=Math.round((Date.now()-AL_WA.ping)/60000), d=new Date(), hab=d.getDay()>0&&d.getDay()<6&&d.getHours()>=11&&d.getHours()<18;
+  var txt=min<60?'hace '+min+' min':min<1440?'hace '+Math.round(min/60)+' h':'el '+new Date(AL_WA.ping).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})+' '+new Date(AL_WA.ping).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+  var mal=hab&&min>60;
+  return '<span class="al-wa '+(mal?'mal':'ok')+'" title="El script de WhatsApp Web avisa cada 15 minutos que está andando">'+(mal?'⚠ ':'● ')+'WhatsApp Web: último contacto '+txt+(mal?' — ¿está abierto en la compu?':'')+'</span>';
+}
+
 // Evaluación con las puntas: {est:'ok'|'no'|'na', dist (% que falta), ahora, det, vende}
 function alEval(a){
   var P=function(t){ return ARB_PUNTAS[String(t).toUpperCase()]||{}; };
@@ -7102,7 +7147,7 @@ function alPintar(){
   var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
   alOrdenar();
   var L=AL_ITEMS.map(function(a){ return {a:a,e:alEval(a)}; });
-  var h='';
+  var h='<div class="al-wa-l">'+alWaEstado()+'</div>';
   if(!L.length) h='<div class="arb-scan-msg">Pegá arriba los mensajes de WhatsApp (uno o varios juntos, con la fecha y el remitente como los copia WhatsApp) y tocá Leer alertas.</div>';
   else{
     h+='<div class="arb-scan-wrap"><table class="arb-scan al-tab"><thead><tr><th>Estado</th><th>Alerta</th><th>Umbral</th><th>Ahora</th><th>Tenés</th><th>Fecha</th><th></th></tr></thead><tbody>';
@@ -7111,7 +7156,7 @@ function alPintar(){
       var ten=e.vende?arbTenencia(e.vende):0;
       var est=e.est==='ok'?'<span class="arb-estado ok">✓ Se cumple</span>':e.est==='no'?'<span class="al-falta">falta '+f(e.dist)+'%</span>':'<span class="arb-scan-sub">sin punta</span>';
       h+='<tr class="'+(e.est==='ok'&&vig?'ok':'')+(vig?'':' viejo')+'" title="'+String(a.txt).replace(/"/g,'&quot;').replace(/</g,'&lt;')+'">'+
-        '<td>'+est+'</td><td class="al-txt">'+alTexto(a).replace(/</g,'&lt;')+'</td>'+
+        '<td>'+est+'</td><td class="al-txt">'+(a.chat?'<span class="al-chip '+a.chat+'">'+a.chat+'</span> ':'')+alTexto(a).replace(/</g,'&lt;')+(a.via==='wa'?' <span class="arb-scan-sub" style="display:inline">· WhatsApp</span>':'')+'</td>'+
         '<td><input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal"></td>'+
         '<td>'+(e.ahora||'—')+(e.det?'<span class="arb-scan-sub">'+e.det+'</span>':'')+'</td>'+
         '<td>'+(e.vende?(ten>0?Math.round(ten).toLocaleString('es-AR')+' '+e.vende:'<span class="arb-scan-sub">sin '+e.vende+'</span>'):'—')+'</td>'+
@@ -7120,7 +7165,7 @@ function alPintar(){
     });
     h+='</tbody></table></div>';
   }
-  if(AL_NOENT.length) h+='<div class="al-noent"><b>No entendí '+(AL_NOENT.length===1?'este mensaje':'estos mensajes')+':</b>'+AL_NOENT.map(function(m){ return '<div>“'+String(m.txt).replace(/</g,'&lt;')+'”</div>'; }).join('')+'</div>';
+  if(AL_NOENT.length) h+='<div class="al-noent"><b>No entendí '+(AL_NOENT.length===1?'este mensaje':'estos mensajes')+'</b> (pasámelos y ajusto el lector):'+AL_NOENT.map(function(m,i){ return '<div class="al-ne">'+(m.chat?'<span class="al-chip '+m.chat+'">'+m.chat+'</span> ':'')+(m.f?m.f.split('-').reverse().slice(0,2).join('/')+' '+(m.h||'')+' · ':'')+'“'+String(m.txt).replace(/</g,'&lt;')+'” <a href="#" onclick="alNoEntBorrar('+i+');return false" title="Descartar">✕</a></div>'; }).join('')+'</div>';
   h+='<div class="arb-scan-msg">Se comparan con las puntas en vivo (se actualizan cada minuto): para comprar, la punta vendedora; para vender, la compradora; en ratios y pases, el cruce real. Avisa con el cartel y el push cuando se cumple, si la alerta tiene menos de '+AL_DIAS+' días y, cuando hay que vender algo, si tenés ese bono. Ordenadas de la más nueva a la más vieja; si llega otra de la misma alerta (mismo tipo y mismos bonos), la nueva reemplaza a la anterior. Pasá el mouse sobre una fila para ver el mensaje original.</div>';
   el.innerHTML=h;
 }
@@ -7150,7 +7195,7 @@ function alAvisos(){
 }
 
 // Arranca solo al cargar la página
-setTimeout(function(){ try{ arbLoad(); alCargar(); alSync(); arbCloudSync().then(function(){ try{ arbPuntasAuto(); if(arbHayReglas()) arbFetchPuntas(true); arbPushPublicar(); }catch(e){} }); }catch(e){} },6000);
+setTimeout(function(){ try{ arbLoad(); alCargar(); alSync().then(alInbox); arbCloudSync().then(function(){ try{ arbPuntasAuto(); if(arbHayReglas()) arbFetchPuntas(true); arbPushPublicar(); }catch(e){} }); }catch(e){} },6000);
 
 // Umbral de ida/vuelta: como factor (1,082) o como % (108,2). Devuelve el % o NaN.
 function arbCondVal(s){
