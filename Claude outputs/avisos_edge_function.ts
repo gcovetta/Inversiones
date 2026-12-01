@@ -236,8 +236,11 @@ async function correr(req: Request, url: URL, modo: string) {
         if (!(r > 0)) continue;
         ok = a.op === "<" ? r < a.val : r > a.val; lejos = a.op === "<" ? r > a.val * 1.002 : r < a.val * 0.998;
       } else if (a.tipo === "pase") {
-        const V = g(a.vende), C = g(a.compra); if (!(V.bid > 0 && C.ask > 0)) continue;
-        const r = C.ask / V.bid, obj = a.pc / a.pv; ok = r <= obj; lejos = r > obj * 1.002;
+        if (!(a.pv > 0 && a.pc > 0)) { ok = Date.parse(hoy) - Date.parse(a.f) <= 86400e3; lejos = false; }  // pase a mercado: se avisa el día que llega
+        else {
+          const V = g(a.vende), C = g(a.compra); if (!(V.bid > 0 && C.ask > 0)) continue;
+          const r = C.ask / V.bid, obj = a.pc / a.pv; ok = r <= obj; lejos = r > obj * 1.002;
+        }
       } else continue;
       const key = `al:${a.id}`;
       if (ok && !estado[key]) { hitsA.push(a.txt || a.tipo); estado[key] = hoy; }
