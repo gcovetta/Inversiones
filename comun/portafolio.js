@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=355, APP_VERSION_FECHA='24/11/2026';
+var APP_VERSION=356, APP_VERSION_FECHA='24/11/2026';
 var APP_CHANGELOG=[
+  'v356 | 2026-12-02 | Alertas: lector más fino. "de", "se", "meta", "cat" o "día" en minúscula ya no se toman como tickers; varias alertas en un mismo mensaje ("cicao pagar hasta 167600. cicad 101.3"); "no pagar arriba de N"; rotación con tope en % (GD30 → GD29 hasta 2% arriba); compras y ventas sin precio a mercado; correcciones del asesor ("BC33D error de tipo, no BC37D"); perfiles de cartera a 📰 avisos; invitaciones de Zoom y avisos del grupo se ignoran.',
   'v355 | 2026-12-01 | Alertas: el reintento de los mensajes no entendidos espera a tener los precios cargados (antes podía correr antes y no reconocer los tickers).',
   'v354 | 2026-12-01 | Alertas: dos cuadros separados (🛒 compra y venta / ⇄ arbitrajes). Entiende los pases sin precio ("vender X y pasarse a Y", a mercado: avisa el día que llegan), el objetivo y el stop de las compras, y separa los avisos de corte de cupón y de dividendos (📰 Avisos del asesor) de los mensajes que no entiende. Reintenta los que no había entendido.',
   'v353 | 2026-12-01 | Solo GDC: al abrir la fila de una acción, el detalle de señales usa el panel nuevo (📊 Ver panel + señal validada por el laboratorio) en lugar del de las señales viejas.',
@@ -6979,14 +6980,79 @@ function alNum(s,ratio){
   return parseFloat(s);
 }
 function alHash(s){ var h=0; s=String(s); for(var i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return 'a'+(h>>>0).toString(36); }
+// Palabras que también son tickers (DE, SE, META…): en minúscula se toman como palabras
+var AL_STOP=/^(DE|SE|LA|EL|EN|UN|UNA|SI|NO|LO|ES|YA|MAS|QUE|CON|POR|HOY|SU|MI|TU|META|CAT|DIA|DIAS|COME|PARA|TODOS|BUENAS|LOS|LAS|DEL|AL|ON|USD|ARS|MEP|CCL|TIR|FCI|ETF|ADR|ADRS|PESOS|CAJA|HOLA|OJO|BONO|BONOS|IDEA|OTRA|OTRO|ESTE|ESTA|ESO|ESA|ACA|RIESGO|ALTO|MEDIO|BAJO|VER|TODO|HAY|SER|VAN|BIEN|MUY|SOLO|PERO|PLAZO)$/;
 function alTickers(txt){
   var out=[], seen={};
   (txt.match(/\*?\b[A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2}\b/g)||[]).forEach(function(w){
-    var t=w.replace('*','').toUpperCase();
-    if(seen[t]||!ARB_PUNTAS[t]||/^(COME|PARA|TODOS|BUENAS|HOY|LOS|QUE|DEL|LAS|CON)$/.test(t)) return;
+    w=w.replace('*',''); var t=w.toUpperCase();
+    if(seen[t]||!ARB_PUNTAS[t]) return;
+    if(AL_STOP.test(t)&&w!==t) return;
     seen[t]=1; out.push(t);
   });
   return out;
+}
+function _alTk(w){ w=String(w||'').replace('*',''); var t=w.toUpperCase(); return (ARB_PUNTAS[t]&&!(AL_STOP.test(t)&&w!==t))?t:null; }
+// Devuelve {items:[…], ignorar, info, correccion}
+function alInterpretarTodas(msg){
+  var t=msg.txt, L=t.toLowerCase(), T=alTickers(t), res={items:[],ignorar:false,info:false,correccion:null};
+  var base=function(k){ return {id:alHash(msg.f+msg.h+t+(k?'|'+k:'')),f:msg.f,h:msg.h,txt:t}; };
+  if(t.trim().length<4||/zoom\.us|zoom meeting|est[aá] escribiendo|quit[oó] a|a[nñ]adi[oó] a|se uni[oó]|cambi[oó] (el|la) (nombre|descripci|foto)|elimin[oó] este mensaje/i.test(t)){ res.ignorar=true; return res; }
+  var mc=L.match(/\b([a-z]{2,5}\d{0,2}[a-z]{0,2})\s+error\s+de\s+tip\w*,?\s*no\s+([a-z]{2,5}\d{0,2}[a-z]{0,2})/);
+  if(mc){ res.correccion={a:mc[1].toUpperCase(),de:mc[2].toUpperCase()}; return res; }
+  var pct=(L.match(/(?:^|[^\d.,])\d{1,3}\s*%/g)||[]).map(function(x){return parseInt(x.replace(/^[^\d]/,''),10);}).filter(function(x){return x>=5&&x<=100;})[0]||null;
+  var una=alInterpretar(msg);
+  if(una&&(una.tipo==='ratio'||una.tipo==='pase')){ res.items.push(una); return res; }
+  // Rotación con tope en %: "los que tengan GD30 rotar hacia GD29, no pagar más de 2% arriba"
+  var mro=L.match(/(?:tengan|tienen)\s+\*?([a-z]{2,5}\d{0,2}[a-z]{0,2})\s+rotar\s+(?:hacia|a)\s+\*?([a-z]{2,5}\d{0,2}[a-z]{0,2})/), mpc=L.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:arriba|m[aá]s)/);
+  if(mro&&mpc){ var Y=_alTk(mro[1]), X=_alTk(mro[2]);
+    if(X&&Y) res.items.push(Object.assign(base('r'),{tipo:'ratio',a:X,b:Y,op:'<',val:1+alNum(mpc[1],true)/100,compra:X,pct:pct})); }
+  // Compras a precio (puede haber varias en un mensaje)
+  if(/compr|pag|llev|precio|opci[oó]n|hasta/.test(L)){
+    var vistos={}, add=function(tk,p){ if(!tk||vistos[tk]||!(p>0)) return; vistos[tk]=1; res.items.push(Object.assign(base('c'+tk),{tipo:'compra',t:tk,px:p})); };
+    var R1=/\*?\b([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\b[^\n.%]{0,60}?(?:hasta|no\s+pagar\s+(?:m[aá]s|arriba)\s+de|\ba)\s+(\d[\d.,]*)(?![\d.,]*\s*%)/gi, m;
+    while((m=R1.exec(t))) add(_alTk(m[1]),alNum(m[2]));
+    var R2=/\*?\b([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\s+(\d[\d.,]*)\b(?![\d.,]*\s*%)/g;
+    while((m=R2.exec(t))) add(_alTk(m[1]),alNum(m[2]));
+    if(!res.items.some(function(x){return x.tipo==='compra';})&&T.length===1){
+      var mp=L.match(/(?:hasta|no\s+pagar\s+(?:m[aá]s|arriba)\s+de|\ba)\s+(\d[\d.,]*)(?![\d.,]*\s*%)/); if(mp) add(T[0],alNum(mp[1]));
+    }
+    var cps=res.items.filter(function(x){return x.tipo==='compra';});
+    if(cps.length===1){ var mo=L.match(/objetivo[^\d]{0,40}([\d.,]+)/), ms=L.match(/stop(?:\s*loss)?[^\d]{0,20}([\d.,]+)/); cps[0].obj=mo?alNum(mo[1]):null; cps[0].stop=ms?alNum(ms[1]):null; }
+  }
+  // Un solo activo con precio y sin orden de venta: es para comprar ("BDC33 … A 171300")
+  if(!res.items.length&&T.length===1&&!(una&&una.tipo==='venta')){
+    var mpx=L.match(/(?:hasta|no\s+pagar\s+(?:m[aá]s|arriba)\s+de|\ba)\s+(\d[\d.,]*)(?![\d.,]*\s*%)/);
+    if(mpx) res.items.push(Object.assign(base('c'+T[0]),{tipo:'compra',t:T[0],px:alNum(mpx[1])}));
+  }
+  if(res.items.length) return res;
+  if(una){ res.items.push(una); return res; }
+  // Sin precio, un solo activo: a mercado
+  if(T.length===1){
+    if(/vend[ií]|vender|vendan|tom[eé]\s+ganancia|salir|salgan/.test(L)){ res.items.push(Object.assign(base('v'),{tipo:'venta',t:T[0],px:null,mercado:true,pct:pct})); return res; }
+    if(/sum|llev|compr|entr|agreg/.test(L)){ res.items.push(Object.assign(base('c'),{tipo:'compra',t:T[0],px:null,mercado:true})); return res; }
+  }
+  res.info=/corte\s+de\s+cup|cortes?\s+de\s+dividend|aviso\s+corte|pago:|fecha\s+de\s+pago|perfil\s+(conservador|moderado|agresivo)|la idea es volver/i.test(t)||(T.length>=2&&/\d+\s*%/.test(t));
+  return res;
+}
+// Corrección del asesor ("BC33D error de tipo, no BC37D"): cambia el ticker de la alerta reciente
+function alCorregir(c,fIso){
+  var lim=Date.parse((fIso||new Date().toISOString().slice(0,10))+'T12:00:00')-3*86400000, n=0;
+  if(!ARB_PUNTAS[c.a]) return 0;
+  AL_ITEMS.forEach(function(a){
+    if(Date.parse(a.f+'T12:00:00')<lim) return;
+    ['t','a','b','vende','compra'].forEach(function(k){ if(a[k]===c.de){ a[k]=c.a; a.corregido=c.de+' → '+c.a; n++; } });
+  });
+  return n;
+}
+// Una entrada de mensaje → alertas (con reemplazos), correcciones o avisos. Devuelve cuántas alertas sumó.
+function alProcesar(m,chat,via,leidas){
+  var r=alInterpretarTodas(m);
+  if(r.ignorar||(!/\d/.test(m.txt)&&!alTickers(m.txt).length)) return 0;
+  if(r.correccion){ alCorregir(r.correccion,m.f); return 0; }
+  if(!r.items.length){ alNoEnt(m,r.info); return 0; }
+  r.items.forEach(function(a){ if(chat) a.chat=chat; if(via) a.via=via; leidas.push(a); });
+  return r.items.length;
 }
 // Separa los mensajes de WhatsApp ("[12:05 p. m., 27/11/2026] Nombre: texto")
 function alMensajes(txt){
@@ -7036,7 +7102,7 @@ function alInterpretar(msg){
     }
   }
   // Venta a precio
-  if(T.length&&/vend/.test(L)){
+  if(T.length&&/\bvend(?:er|an|é|e|o|í|i)\b/.test(L)){
     var mq=L.match(/\ba\s+([\d.,]+)/)||L.match(/desde\s+([\d.,]+)/);
     if(mq) return Object.assign(base,{tipo:'venta',t:T[0],px:alNum(mq[1]),pct:pct});
   }
@@ -7070,9 +7136,7 @@ async function alLeer(){
   var leidas=[];
   alMensajes(ta.value).forEach(function(m){
     if(!/[\d]/.test(m.txt)) return;
-    var a=alInterpretar(m);
-    if(!a){ alNoEnt(m); return; }
-    leidas.push(a);
+    alProcesar(m,null,null,leidas);
   });
   // de la más vieja a la más nueva, así cada una reemplaza a la anterior de la misma alerta
   leidas.sort(function(x,y){ return alOrden(x)<alOrden(y)?-1:1; }).forEach(function(a){ cnt[alAgregar(a)]++; });
@@ -7081,10 +7145,10 @@ async function alLeer(){
   if(st){ var p=[]; if(cnt.nueva) p.push(cnt.nueva+' nueva'+(cnt.nueva===1?'':'s')); if(cnt.reemplazo) p.push(cnt.reemplazo+' reemplaz'+(cnt.reemplazo===1?'ó a una anterior':'aron a anteriores')); if(cnt.vieja) p.push(cnt.vieja+' ya estaba'+(cnt.vieja===1?'':'n')+' o había una más nueva');
     st.textContent=p.length?'✓ '+p.join(' · '):'No había alertas'; setTimeout(function(){ st.textContent=''; },6000); }
 }
-function alNoEnt(m){ if(AL_NOENT.some(function(x){return x.txt===m.txt;})) return; var info=/corte\s+de\s+cup|cortes?\s+de\s+dividend|aviso\s+corte|pago:|fecha\s+de\s+pago/i.test(m.txt); AL_NOENT.unshift({f:m.f,h:m.h,txt:m.txt,chat:m.chat||'',info:info}); AL_NOENT=AL_NOENT.slice(0,20); }
+function alNoEnt(m,infoX){ if(AL_NOENT.some(function(x){return x.txt===m.txt;})) return; var info=!!infoX||/corte\s+de\s+cup|cortes?\s+de\s+dividend|aviso\s+corte|pago:|fecha\s+de\s+pago/i.test(m.txt); AL_NOENT.unshift({f:m.f,h:m.h,txt:m.txt,chat:m.chat||'',info:info}); AL_NOENT=AL_NOENT.slice(0,20); }
 function alReintentar(){
   var quedan=[], n=0;
-  AL_NOENT.forEach(function(m){ if(m.info){ quedan.push(m); return; } var a=alInterpretar({f:m.f,h:m.h,txt:m.txt}); if(a){ a.chat=m.chat; a.via='wa'; if(alAgregar(a)!=='vieja') n++; } else quedan.push(m); });
+  AL_NOENT.forEach(function(m){ if(m.info){ quedan.push(m); return; } var r=alInterpretarTodas({f:m.f,h:m.h,txt:m.txt}); if(r.ignorar) return; if(r.correccion){ alCorregir(r.correccion,m.f); return; } if(r.items.length){ r.items.forEach(function(a){ a.chat=m.chat; a.via='wa'; if(alAgregar(a)!=='vieja') n++; }); } else { m.info=r.info; quedan.push(m); } });
   AL_NOENT=quedan.map(function(m){ m.info=m.info||/corte\s+de\s+cup|cortes?\s+de\s+dividend|aviso\s+corte|pago:|fecha\s+de\s+pago/i.test(m.txt); return m; });
   if(n||quedan.length) { alOrdenar(); alGuardar(); }
   return n;
@@ -7112,10 +7176,7 @@ async function alInbox(){
         var m=alMensajes(String(x.pre||'')+String(x.txt||''))[0]||{f:new Date().toISOString().slice(0,10),h:'',txt:String(x.txt||'')};
         if(m.txt.length<String(x.txt||'').length) m.txt=String(x.txt||'');
         m.chat=/variable/i.test(x.chat)?'RV':/fija/i.test(x.chat)?'RF':'';
-        if(!/\d/.test(m.txt)) return;
-        var a=alInterpretar(m);
-        if(!a){ alNoEnt(m); return; }
-        a.chat=m.chat; a.via='wa'; leidas.push(a);
+        alProcesar(m,m.chat,'wa',leidas);
       });
       leidas.sort(function(x,y){ return alOrden(x)<alOrden(y)?-1:1; }).forEach(function(a){ if(alAgregar(a)!=='vieja') cnt++; });
       // solo se recuerdan los que siguen en el buzón
@@ -7138,6 +7199,8 @@ function alWaEstado(){
 function alEval(a){
   var P=function(t){ return ARB_PUNTAS[String(t).toUpperCase()]||{}; };
   var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
+  if((a.tipo==='compra'||a.tipo==='venta')&&!(a.px>0)){ var pz=P(a.t), hoyM=(Date.now()-Date.parse(a.f+'T12:00:00'))/86400000<1.5, xx=a.tipo==='compra'?pz.ask:pz.bid;
+    return {est:hoyM?'ok':'info',dist:null,ahora:(a.tipo==='compra'?'vend. ':'compr. ')+f(xx),det:'a mercado',vende:a.tipo==='venta'?a.t:null}; }
   if(a.tipo==='compra'){ var x=P(a.t).ask; if(!(x>0)) return {est:'na'}; return {est:x<=a.px?'ok':'no',dist:(x/a.px-1)*100,ahora:'vend. '+f(x),det:'Punta vendedora '+f(x)+' · '+f(P(a.t).qa,0)+' VN',vende:null}; }
   if(a.tipo==='venta'){ var y=P(a.t).bid; if(!(y>0)) return {est:'na'}; return {est:y>=a.px?'ok':'no',dist:(a.px/y-1)*100,ahora:'compr. '+f(y),det:'Punta compradora '+f(y)+' · '+f(P(a.t).qb,0)+' VN',vende:a.t}; }
   if(a.tipo==='ratio'){
@@ -7157,6 +7220,8 @@ function alEval(a){
 }
 function alTexto(a){
   var f=function(n){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:4}); };
+  if(a.tipo==='compra'&&!(a.px>0)) return 'Comprar '+a.t+' (a mercado)';
+  if(a.tipo==='venta'&&!(a.px>0)) return 'Vender '+(a.pct?a.pct+'% de ':'')+a.t+' (a mercado)';
   if(a.tipo==='compra') return 'Comprar '+a.t+' hasta '+f(a.px)+(a.obj?' · objetivo '+f(a.obj):'')+(a.stop?' · stop '+f(a.stop):'');
   if(a.tipo==='venta') return 'Vender '+(a.pct?a.pct+'% de ':'')+a.t+' desde '+f(a.px);
   if(a.tipo==='ratio') return 'Ratio '+a.a+'/'+a.b+' '+a.op+' '+f(a.val)+' → '+(a.pct?'rotar '+a.pct+'% ':'pasar ')+'de '+(a.compra===a.a?a.b:a.a)+' a '+a.compra+(a.volver?' (volver en '+f(a.volver)+')':'');

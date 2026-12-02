@@ -228,7 +228,8 @@ async function correr(req: Request, url: URL, modo: string) {
       if (a.tengo === false) continue;                                   // hay que vender algo que no tenés
       if (Date.parse(hoy) - Date.parse(a.f) > 10 * 86400e3) continue;     // alerta vieja
       let ok = false, lejos = false;
-      if (a.tipo === "compra") { const x = g(a.t).ask; if (!(x > 0)) continue; ok = x <= a.px; lejos = x > a.px * 1.002; }
+      if ((a.tipo === "compra" || a.tipo === "venta") && !(a.px > 0)) { ok = Date.parse(hoy) - Date.parse(a.f) <= 86400e3; lejos = false; }  // a mercado: el día que llega
+      else if (a.tipo === "compra") { const x = g(a.t).ask; if (!(x > 0)) continue; ok = x <= a.px; lejos = x > a.px * 1.002; }
       else if (a.tipo === "venta") { const x = g(a.t).bid; if (!(x > 0)) continue; ok = x >= a.px; lejos = x < a.px * 0.998; }
       else if (a.tipo === "ratio") {
         const A = g(a.a), B = g(a.b), cA = a.compra === a.a;
