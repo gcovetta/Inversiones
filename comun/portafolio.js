@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=358, APP_VERSION_FECHA='03/12/2026';
+var APP_VERSION=359, APP_VERSION_FECHA='03/12/2026';
 var APP_CHANGELOG=[
+  'v359 | 2026-12-03 | Vender: "Limpiar" también saca el selector de lote.',
   'v358 | 2026-12-03 | Vender un lote puntual: en 💸 Vender, si el activo tiene varias compras abiertas aparece "Lote" para elegir qué compra vendés (o el promedio). Vendiendo un lote, la ganancia se calcula en USD contra lo que pagaste por ese lote (precio / CCL del día) y el resto de la posición no se toca. Nuevo 📌 Lotes separados: al abrir una fila, "📌 Separar lote" deja una compra apartada para venderla después, con su % en USD y en pesos y el botón Vender que carga todo. Se guarda en la nube.',
   'v357 | 2026-12-03 | Portafolio (GDC): columna "En pesos" con la ganancia de cada activo medida solo en pesos: cuánto pusiste en $ (lo que pagaste en las compras que siguen abiertas) contra lo que vale hoy en $, sin pasar por el dólar. Al abrir la fila se ve invertido, hoy y ganancia en $. No aplica a los bonos comprados en dólares.',
   'v356 | 2026-12-02 | Alertas: lector más fino. "de", "se", "meta", "cat" o "día" en minúscula ya no se toman como tickers; varias alertas en un mismo mensaje ("cicao pagar hasta 167600. cicad 101.3"); "no pagar arriba de N"; rotación con tope en % (GD30 → GD29 hasta 2% arriba); compras y ventas sin precio a mercado; correcciones del asesor ("BC33D error de tipo, no BC37D"); perfiles de cartera a 📰 avisos; invitaciones de Zoom y avisos del grupo se ignoran.',
@@ -2175,6 +2176,7 @@ function vsellPreview(){
 function vsellClear(){
   ['vsell-qty','vsell-precio-ars','vsell-ccl'].forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});
   var tEl=document.getElementById('vsell-ticker'); if(tEl)tEl.value='';
+  var lgE=document.getElementById('vsell-lote-g'); if(lgE)lgE.remove();
   vsellResetFecha();
   vsellPreview();
 }
