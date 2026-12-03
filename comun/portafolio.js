@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=361, APP_VERSION_FECHA='03/12/2026';
+var APP_VERSION=362, APP_VERSION_FECHA='03/12/2026';
 var APP_CHANGELOG=[
+  'v362 | 2026-12-03 | BMNR (BitMine) pasa a Cripto. Además, si cargás un activo nuevo con mercado Cripto, China o Europa, ahora va a ese grupo (antes caía en EE.UU.).',
   'v361 | 2026-12-03 | 📌 Lotes separados: se puede separar una parte de un lote (cantidad a vender) o toda la posición a promedio; el botón Vender carga esa cantidad.',
   'v360 | 2026-12-03 | 📌 Lotes separados: columna "Ganás vendiendo arriba de": el precio en pesos desde el que esa venta da ganancia en USD, con el CCL de hoy (en bonos, MEP y por 100 VN). Se pinta en verde si el precio de hoy ya lo supera.',
   'v359 | 2026-12-03 | Vender: "Limpiar" también saca el selector de lote.',
@@ -707,11 +708,11 @@ var SECTOR_MAP = {
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
   'JD':'china',
-  'IBIT':'cripto','COIN':'cripto','ETHA':'cripto',
+  'IBIT':'cripto','COIN':'cripto','ETHA':'cripto','BMNR':'cripto',
   'ABEV':'brasil','EWZ':'brasil','GGB':'brasil','MELI':'brasil','NU':'brasil','PAGS':'brasil','SID':'brasil','STNE':'brasil','XP':'brasil',
   'AGE3':'fci',
 };
-var _MKT_TO_SECTOR={BONOS:'bonos',ON:'on',ARGENTINA:'argentina',BRASIL:'brasil',ETF:'nyse',USA:'nyse',FCI:'fci'};
+var _MKT_TO_SECTOR={BONOS:'bonos',ON:'on',ARGENTINA:'argentina',BRASIL:'brasil',ETF:'nyse',USA:'nyse',NYSE:'nyse',FCI:'fci',CRIPTO:'cripto',CHINA:'china',EUROPA:'europa'};
 function getSector(ticker){
   if(SECTOR_MAP[ticker])return SECTOR_MAP[ticker];
   for(var _i=movimientos.length-1;_i>=0;_i--){
