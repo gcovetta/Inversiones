@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=363, APP_VERSION_FECHA='03/12/2026';
+var APP_VERSION=364, APP_VERSION_FECHA='03/12/2026';
 var APP_CHANGELOG=[
+  'v364 | 2026-12-03 | Nueva ON CICAO (CNH Industrial Capital Cl.10, USD, vence 03/06/2028) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar CICAD en dólares se registra sobre CICAO.',
   'v363 | 2026-12-03 | Comprar y Vender en dólares: al lado del precio elegís $ o US$. En US$ cargás el precio en dólares (bonos por 100 VN) y la app lo pasa a pesos con el MEP del día para bonos, ON y FCI, o con el CCL para acciones y Cedears (en Vender podés poner el tipo de cambio a mano). Si escribís el ticker en dólares (AO29D, METAD) se carga sobre AO29 o META en US$. El movimiento guarda el precio en US$ y el tipo de cambio usado.',
   'v362 | 2026-12-03 | BMNR (BitMine) pasa a Cripto. Además, si cargás un activo nuevo con mercado Cripto, China o Europa, ahora va a ese grupo (antes caía en EE.UU.).',
   'v361 | 2026-12-03 | 📌 Lotes separados: se puede separar una parte de un lote (cantidad a vender) o toda la posición a promedio; el botón Vender carga esa cantidad.',
@@ -705,7 +706,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
   'BC37D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
-  'CLSIO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
+  'CLSIO':'on','CICAO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
   'JD':'china',
@@ -14885,7 +14886,7 @@ function vMonUI(){['vbuy','vsell'].forEach(function(pre){var inp=document.getEle
   var w=document.createElement('div');w.style.cssText='display:flex;gap:3px;align-items:center';inp.parentNode.insertBefore(w,inp);
   var sel=document.createElement('select');sel.id=pre+'-mon';sel.title='Moneda del precio: pesos o dólares';sel.style.cssText='width:52px;padding:3px 2px';sel.innerHTML='<option value="ARS">$</option><option value="USD">US$</option>';
   sel.onchange=function(){vMonCambio(pre);};w.appendChild(sel);w.appendChild(inp);inp.style.width='100%';var g=w.closest('.fgrp');if(g&&g.style.width)g.style.width=(parseInt(g.style.width)+56)+'px';});}
-function vNormD(t){try{if(!t||t.length<4||!/D$/.test(t))return t;var b=t.slice(0,-1);if(SECTOR_MAP[t]||(typeof RATIOS_TABLE!=='undefined'&&RATIOS_TABLE[t]!=null&&!RATIOS_TABLE[b]))return t;
+function vNormD(t){try{if(!t||t.length<4||!/D$/.test(t))return t;var b=t.slice(0,-1);if(SECTOR_MAP[b+'O']==='on'&&!SECTOR_MAP[t])return b+'O';if(SECTOR_MAP[t]||(typeof RATIOS_TABLE!=='undefined'&&RATIOS_TABLE[t]!=null&&!RATIOS_TABLE[b]))return t;
   var held=getPositions().some(function(p){return p.ticker===t&&p.qty>0;});if(held)return t;
   var okB=SECTOR_MAP[b]||getPositions().some(function(p){return p.ticker===b;})||(typeof RATIOS_TABLE!=='undefined'&&RATIOS_TABLE[b]!=null);return okB?b:t;}catch(e){return t;}}
 function vPrecioModal(pre){var p=parseFloat(_opVal(pre+'-precio-ars'));if(vMon(pre)!=='USD'||!(p>0))return p;
