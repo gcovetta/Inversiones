@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=362, APP_VERSION_FECHA='03/12/2026';
+var APP_VERSION=363, APP_VERSION_FECHA='03/12/2026';
 var APP_CHANGELOG=[
+  'v363 | 2026-12-03 | Comprar y Vender en dólares: al lado del precio elegís $ o US$. En US$ cargás el precio en dólares (bonos por 100 VN) y la app lo pasa a pesos con el MEP del día para bonos, ON y FCI, o con el CCL para acciones y Cedears (en Vender podés poner el tipo de cambio a mano). Si escribís el ticker en dólares (AO29D, METAD) se carga sobre AO29 o META en US$. El movimiento guarda el precio en US$ y el tipo de cambio usado.',
   'v362 | 2026-12-03 | BMNR (BitMine) pasa a Cripto. Además, si cargás un activo nuevo con mercado Cripto, China o Europa, ahora va a ese grupo (antes caía en EE.UU.).',
   'v361 | 2026-12-03 | 📌 Lotes separados: se puede separar una parte de un lote (cantidad a vender) o toda la posición a promedio; el botón Vender carga esa cantidad.',
   'v360 | 2026-12-03 | 📌 Lotes separados: columna "Ganás vendiendo arriba de": el precio en pesos desde el que esa venta da ganancia en USD, con el CCL de hoy (en bonos, MEP y por 100 VN). Se pinta en verde si el precio de hoy ya lo supera.',
@@ -2022,7 +2023,8 @@ function divPopulateSelect(){
 function vbuyOnMktChange(){
   var mkt=document.getElementById('vbuy-mkt').value;
   var lbl=document.getElementById('vbuy-lbl-precio');
-  if(lbl) lbl.textContent=(mkt==='BONOS'||mkt==='ON')?'Precio /100N':'Precio ARS';
+  if(lbl) lbl.textContent=vLbl('vbuy',(mkt==='BONOS'||mkt==='ON'));
+  try{vMonUI();}catch(e){}
 }
 
 function vbuyResetFecha(){
@@ -2049,6 +2051,7 @@ function vbuyConfirmar(){
   if(!mktEl) return;
 
   var ticker=tickerEl.value.trim().toUpperCase();
+  var _tn=vNormD(ticker);if(_tn!==ticker){ticker=_tn;tickerEl.value=_tn;vMonSet('vbuy','USD');}
   var mkt=_mktBonoForzar(ticker,mktEl);
   var fecha=fechaEl.value?fechaEl.value.split('-').reverse().join('/'):'';
   var qty=parseFloat(qtyEl.value);
@@ -2058,6 +2061,8 @@ function vbuyConfirmar(){
   if(!fecha){flash(statusEl,'Falta la fecha',true);return;}
   if(isNaN(qty)||qty<=0){flash(statusEl,'Cantidad inválida',true);return;}
   if(isNaN(precioARSInput)||precioARSInput<0){flash(statusEl,'Precio inválido',true);return;}
+  var _vU=(vMon('vbuy')==='USD'&&!isBonoUSDDirecto(ticker)),_usdIn=precioARSInput,_tcU=_vU?getTC(fecha,mkt):null;
+  if(_vU){if(!(_tcU>0)){flash(statusEl,'⚠️ Sin tipo de cambio para esa fecha',true);return;}precioARSInput=_usdIn*_tcU;}
 
   var precioARS=(mkt==='BONOS'||mkt==='ON')?(precioARSInput/100):precioARSInput;
   if(mkt==='FCI')qty=qty/1000;
@@ -2074,6 +2079,7 @@ function vbuyConfirmar(){
     porque:_diaPorque('vbuy'),
     finish:finishEl&&finishEl.checked||false, cartera:(typeof CARTERA_ACTIVA!=='undefined'?CARTERA_ACTIVA:undefined)
   });
+  if(_vU){var _mU=movimientos[movimientos.length-1];_mU.monedaOp='USD';_mU.precioUSDop=_usdIn;_mU.tcOp=_tcU;_mU.notas+=' · en US$ '+_usdIn+' × '+((mkt==='BONOS'||mkt==='ON'||mkt==='FCI')?'MEP':'CCL')+' '+_tcU;}
   saveAndRender();
   tcStampearFecha(fecha,(mkt==='BONOS'||mkt==='ON'||mkt==='FCI'),cclVal);
   flash(statusEl,'Compra registrada ✓',false);
@@ -2128,7 +2134,8 @@ function vsellPreview(){
 
   var sector=getSector(ticker);
   var esBonoON=(sector==='bonos'||sector==='on');
-  if(lblPrecioEl) lblPrecioEl.textContent = esBonoON ? 'Precio /100N' : 'Precio ARS';
+  if(lblPrecioEl) lblPrecioEl.textContent = vLbl('vsell',esBonoON);
+  try{vMonUI();}catch(e){}
   var cclManual=parseFloat(cclEl.value);
   var fechaStr=fechaEl.value?fechaEl.value.split('-').reverse().join('/'):'';
   var cclTabla=fechaStr?(esBonoON?(getMEP(fechaStr)||getCCL(fechaStr)):getCCL(fechaStr)):null;
@@ -2136,6 +2143,8 @@ function vsellPreview(){
   if(!cclManual&&ccl)cclEl.placeholder=Math.round(ccl);
 
   var precioARSInput=parseFloat(arsEl.value);
+  var _vUp=(vMon('vsell')==='USD'&&!isBonoUSDDirecto(ticker)),_usdP=precioARSInput;
+  if(_vUp&&precioARSInput>0&&ccl>0)precioARSInput=precioARSInput*ccl;
   var precioARS=esBonoON&&precioARSInput>0?precioARSInput/100:precioARSInput;
   var qtyVender=parseFloat(qtyEl.value);
   var ventaUSDxUnit=isBonoUSDDirecto(ticker)?(precioARS>0?precioARS:null):((precioARS>0&&ccl>0)?precioARS/ccl:null);
@@ -2172,6 +2181,7 @@ function vsellPreview(){
     '<span style="color:var(--text2)">G/P: <b class="'+cl+'">'+(pnl!==null?sg+'U$S '+pnl.toFixed(2)+' ('+sg+pct.toFixed(2)+'%)':'—')+'</b></span>'+
     (_lt&&_lt.unitARS>0&&precioARS>0?'&nbsp;&nbsp;·&nbsp;&nbsp;<span style="color:var(--text2)">En pesos: <b class="'+(precioARS>=_lt.unitARS?'pos':'neg')+'">'+(precioARS>=_lt.unitARS?'+':'−')+'$ '+Math.round(Math.abs(precioARS-_lt.unitARS)*qtyVender).toLocaleString('es-AR')+' ('+(precioARS>=_lt.unitARS?'+':'')+((precioARS/_lt.unitARS-1)*100).toFixed(2)+'%)</b></span>':'')+
     (_lt?'<div style="color:var(--text3);margin-top:3px">Vendés solo ese lote: el promedio del resto queda en U$S '+((posActual.costUSDpuro-avgCostoUSD*qtyVender)/Math.max(1e-9,posActual.qty-qtyVender)).toFixed(4)+'/u</div>':'');
+  if(_vUp&&_usdP>0&&ccl>0)prevEl.innerHTML+='<div style="color:var(--text3);margin-top:3px">US$ '+_usdP+(esBonoON?' /100':'')+' × '+(esBonoON||sector==='fci'?'MEP':'CCL')+' '+(Math.round(ccl*100)/100).toLocaleString('es-AR')+' = $ '+(Math.round(precioARSInput*100)/100).toLocaleString('es-AR')+(esBonoON?' /100':'')+'</div>';
 
   if(btnConfirm)btnConfirm.disabled=(ingresoTotal===null);
 }
@@ -2199,6 +2209,8 @@ function vsellConfirmar(){
   if(isNaN(qty)||qty<=0){flash(statusEl,'Cantidad inválida',true);return;}
   if(!fecha){flash(statusEl,'Falta la fecha',true);return;}
   if(isNaN(precioARSInput)||precioARSInput<=0){flash(statusEl,'Precio inválido',true);return;}
+  var _vU=(vMon('vsell')==='USD'&&!isBonoUSDDirecto(ticker)),_usdIn=precioARSInput,_tcU=null;
+  if(_vU){var _mk0=vsellGetLastMercado(ticker),_cm=parseFloat(cclEl.value);_tcU=_cm>0?_cm:getTC(fecha,_mk0);if(!(_tcU>0)){flash(statusEl,'⚠️ Sin tipo de cambio para esa fecha',true);return;}precioARSInput=_usdIn*_tcU;}
   if(!fechaGuard(fecha,'venta')||!precioGuard(ticker,precioARSInput,fecha))return;
 
   var mkt=vsellGetLastMercado(ticker);
@@ -2226,6 +2238,7 @@ function vsellConfirmar(){
     porque:_diaPorque('vsell'),
     finish:false, loteMethod:_ltC?'lote':'promedio', loteId:_ltC?_ltC.id:undefined, cartera:(typeof CARTERA_ACTIVA!=='undefined'?CARTERA_ACTIVA:undefined)
   });
+  if(_vU){var _mU=movimientos[movimientos.length-1];_mU.monedaOp='USD';_mU.precioUSDop=_usdIn;_mU.tcOp=_tcU;_mU.notas+=' · en US$ '+_usdIn+' × '+(esBonoON||sector==='fci'?'MEP':'CCL')+' '+_tcU;}
   if(_ltC){try{lsepQuitar(_ltC.id,true);}catch(e){}}
   saveAndRender();
   tcStampearFecha(fecha,(esBonoON||sector==='fci'),cclVal);
@@ -11048,9 +11061,9 @@ function _opMktNom(id){var e=document.getElementById(id);return e&&e.selectedInd
 (function(){
   function setup(){
     try{cartIdentidad();}catch(e){console.warn('cartIdentidad',e);}
-    _opEnvolver('vbuyConfirmar',function(){var mk=_opVal('vbuy-mkt'),bo=(mk==='BONOS'||mk==='ON'),q=parseFloat(_opVal('vbuy-qty')),p=parseFloat(_opVal('vbuy-precio-ars'));
+    _opEnvolver('vbuyConfirmar',function(){var mk=_opVal('vbuy-mkt'),bo=(mk==='BONOS'||mk==='ON'),q=parseFloat(_opVal('vbuy-qty')),p=vPrecioModal('vbuy');
       return {tipo:'compra',ticker:_opVal('vbuy-ticker').trim().toUpperCase(),qty:q,precio:p,unidad:bo?'c/100 nominales':'',total:bo?q*p/100:q*p,fecha:_opFecha('vbuy-fecha'),mkt:_opMktNom('vbuy-mkt')};});
-    _opEnvolver('vsellConfirmar',function(){var t=_opVal('vsell-ticker').trim().toUpperCase(),q=parseFloat(_opVal('vsell-qty')),p=parseFloat(_opVal('vsell-precio-ars'));
+    _opEnvolver('vsellConfirmar',function(){var t=_opVal('vsell-ticker').trim().toUpperCase(),q=parseFloat(_opVal('vsell-qty')),p=vPrecioModal('vsell');
       var pos=null;try{pos=getPositions().find(function(x){return x.ticker===t;});}catch(e){}
       var s=getSector(t),bo=(s==='bonos'||s==='on');var pv=document.getElementById('vsell-preview');
       var ext=(pos?'Te quedan '+Math.max(0,Math.round((pos.qty-q)*100)/100).toLocaleString('es-AR')+' '+t:'')+(pv&&pv.innerText&&pv.innerText.length<260?'<br><span style="color:var(--text3)">'+pv.innerText.replace(/</g,'&lt;').replace(/\n+/g,' · ')+'</span>':'');
@@ -14862,3 +14875,21 @@ function lsepRender(){var tw=document.getElementById('nv-tw2');if(!tw)return;var
  box.innerHTML='<div class="card-header"><span class="card-title">📌 Lotes separados para vender</span><span style="font-size:.66rem;color:var(--text3)">se venden solos, sin tocar el promedio del resto</span></div><div class="tw"><table><thead><tr><th>Ticker</th><th>Compra</th><th>Cant.</th><th>Pagaste USD</th><th>Hoy USD</th><th>% USD</th><th>Pagaste $</th><th>Hoy $</th><th>% $</th><th title="Precio en pesos desde el que esa venta te da ganancia en USD, con el tipo de cambio de hoy. Si mañana cambia el CCL, cambia este valor.">Ganás vendiendo arriba de</th><th></th></tr></thead><tbody>'+
   rows.map(function(r){return '<tr><td><b>'+r.x.t+'</b></td><td>'+r.l.fecha+'</td><td>'+n(r.q,2)+(r.x.q>0&&r.l.qtyOpen>r.q+0.01?'<span style="font-size:.64rem;color:var(--text3)"> de '+n(r.l.qtyOpen,0)+'</span>':'')+'</td><td class="port-sensitive">'+n(r.iU,2)+'</td><td class="port-sensitive">'+n(r.hU,2)+'</td><td>'+pc(r.iU,r.hU)+'</td><td class="port-sensitive">'+(r.iA>0?n(r.iA):'—')+'</td><td class="port-sensitive">'+n(r.hA)+'</td><td>'+pc(r.iA,r.hA)+'</td><td title="Lote a U$S '+r.l.unitUSDpuro.toFixed(4)+(r.bono?' por VN':'')+' × '+r.tcN+' de hoy '+n(r.tc,1)+'. Hoy cotiza $ '+n(r.pxH,2)+'">'+(r.be!=null?'<b style="color:'+(r.pxH!=null&&r.pxH>r.be?'var(--accent)':'#e3b341')+'">$ '+n(r.be,r.be<1000?2:0)+'</b>'+(r.bono?'<span style="font-size:.64rem;color:var(--text3)"> /100</span>':''):'—')+'</td><td><button class="btn" style="padding:2px 9px;background:var(--red);border-color:var(--red);color:#fff" onclick="lsepVender(\''+r.x.t+'\',\''+r.x.id+'\')">💸 Vender</button> <span style="cursor:pointer;color:var(--text3);margin-left:4px" title="Dejar de separar" onclick="lsepQuitar(\''+r.x.id+'\')">✕</span></td></tr>';}).join('')+
   (rows.length>1?'<tr><td colspan="3"><b>Total</b></td><td class="port-sensitive">'+n(tI,2)+'</td><td class="port-sensitive">'+n(tH,2)+'</td><td>'+pc(tI,tH)+'</td><td class="port-sensitive">'+n(tIa)+'</td><td class="port-sensitive">'+n(tHa)+'</td><td>'+pc(tIa,tHa)+'</td><td></td><td></td></tr>':'')+'</tbody></table></div>';}
+
+// ─── Comprar / Vender en dólares (v363) ───────────────────────────────────────
+function vMon(pre){var e=document.getElementById(pre+'-mon');return e&&e.value==='USD'?'USD':'ARS';}
+function vMonSet(pre,v){try{vMonUI();}catch(e){}var e=document.getElementById(pre+'-mon');if(e){e.value=v;vMonCambio(pre);}}
+function vLbl(pre,bono){var u=vMon(pre)==='USD';return (u?'Precio US$':'Precio ARS').replace('Precio ARS',bono?'Precio /100N':'Precio ARS')+(u&&bono?' /100N':'');}
+function vMonCambio(pre){try{if(pre==='vbuy')vbuyOnMktChange();else vsellPreview();}catch(e){}}
+function vMonUI(){['vbuy','vsell'].forEach(function(pre){var inp=document.getElementById(pre+'-precio-ars');if(!inp||document.getElementById(pre+'-mon'))return;
+  var w=document.createElement('div');w.style.cssText='display:flex;gap:3px;align-items:center';inp.parentNode.insertBefore(w,inp);
+  var sel=document.createElement('select');sel.id=pre+'-mon';sel.title='Moneda del precio: pesos o dólares';sel.style.cssText='width:52px;padding:3px 2px';sel.innerHTML='<option value="ARS">$</option><option value="USD">US$</option>';
+  sel.onchange=function(){vMonCambio(pre);};w.appendChild(sel);w.appendChild(inp);inp.style.width='100%';var g=w.closest('.fgrp');if(g&&g.style.width)g.style.width=(parseInt(g.style.width)+56)+'px';});}
+function vNormD(t){try{if(!t||t.length<4||!/D$/.test(t))return t;var b=t.slice(0,-1);if(SECTOR_MAP[t]||(typeof RATIOS_TABLE!=='undefined'&&RATIOS_TABLE[t]!=null&&!RATIOS_TABLE[b]))return t;
+  var held=getPositions().some(function(p){return p.ticker===t&&p.qty>0;});if(held)return t;
+  var okB=SECTOR_MAP[b]||getPositions().some(function(p){return p.ticker===b;})||(typeof RATIOS_TABLE!=='undefined'&&RATIOS_TABLE[b]!=null);return okB?b:t;}catch(e){return t;}}
+function vPrecioModal(pre){var p=parseFloat(_opVal(pre+'-precio-ars'));if(vMon(pre)!=='USD'||!(p>0))return p;
+  var t=(pre==='vbuy'?vNormD(_opVal('vbuy-ticker').trim().toUpperCase()):_opVal('vsell-ticker').trim().toUpperCase());if(isBonoUSDDirecto(t))return p;
+  var f=_opFecha(pre+'-fecha'),mk=pre==='vbuy'?_mktBonoForzar(t,document.getElementById('vbuy-mkt')):vsellGetLastMercado(t),cm=pre==='vsell'?parseFloat(_opVal('vsell-ccl')):0;
+  var tc=cm>0?cm:getTC(f,mk);return tc>0?p*tc:p;}
+setTimeout(function(){try{vMonUI();}catch(e){}},1500);
