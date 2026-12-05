@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=366, APP_VERSION_FECHA='04/12/2026';
+var APP_VERSION=367, APP_VERSION_FECHA='04/12/2026';
 var APP_CHANGELOG=[
+  'v367 | 2026-12-04 | Celular (app instalada): el botón ⌂ Inicio vuelve a la pantalla de inicio (la vista mini de GDC, la misma que abre la app) en vez de a Carteras administradas. En la compu sigue yendo a Carteras.',
   'v366 | 2026-12-04 | Celular: "Lo que más se movió hoy" muestra hasta 10 activos que suben y 10 que bajan (antes 3 y 3).',
   'v365 | 2026-12-03 | Comprar/Vender en dólares: el precio en US$ (especie D) se pasa a pesos con el MEP, para todo tipo de activo, porque son dólares MEP; antes los Cedears usaban el CCL y la ganancia en USD salía inflada (~5%). Nueva opción "US$ cable" (especie C) que usa el CCL.',
   'v364 | 2026-12-03 | Nueva ON CICAO (CNH Industrial Capital Cl.10, USD, vence 03/06/2028) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar CICAD en dólares se registra sobre CICAO.',
@@ -10147,7 +10148,8 @@ async function dolzToggleTicker(ticker){
   function standalone(){try{return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}catch(e){return false;}}
   function add(){
     if(!standalone()||document.getElementById('pwa-home'))return;
-    var a=document.createElement('a');a.id='pwa-home';a.href='../index.html';a.textContent='⌂';a.title='Carteras administradas';
+    var cel=false;try{cel=Math.min(screen.width,screen.height)<=820;}catch(e){}
+    var a=document.createElement('a');a.id='pwa-home';a.href=cel?'../GDC/PortafolioGDC.html?mini':'../index.html';a.textContent='⌂';a.title=cel?'Inicio':'Carteras administradas';
     a.style.cssText='position:fixed;left:8px;bottom:6px;z-index:99999;font-size:1.15rem;line-height:1;text-decoration:none;color:var(--text2,#7a9cc5);background:var(--surface2,#172035);border:1px solid var(--border2,#264070);border-radius:6px;padding:6px 10px;opacity:.92';
     document.body.appendChild(a);
   }
