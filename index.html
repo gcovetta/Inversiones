@@ -15,6 +15,14 @@
   try{if(sessionStorage.getItem('mini_ya'))return;sessionStorage.setItem('mini_ya','1');}catch(e){}
   location.replace('GDC/PortafolioGDC.html?mini');
 }catch(e){}})();
+// En la app del celular, tocar una cartera abre su vista resumida (?mini), igual que la de inicio.
+document.addEventListener('click',function(e){try{
+  var app=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;
+  if(!app||Math.min(screen.width,screen.height)>820)return;
+  var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;
+  var h=a.getAttribute('href')||'';if(!/Portafolio[A-Za-z0-9]*\.html$/.test(h))return;
+  a.setAttribute('href',h+'?mini');
+}catch(x){}},true);
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1120">

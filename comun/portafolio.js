@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=367, APP_VERSION_FECHA='04/12/2026';
+var APP_VERSION=368, APP_VERSION_FECHA='04/12/2026';
 var APP_CHANGELOG=[
+  'v368 | 2026-12-04 | Celular (app instalada): en Carteras administradas, tocar una cartera (Ana, Omar, Hilda, Juli o GDC) abre su vista resumida, la misma que abre la app al iniciar. Desde ahí se puede pasar a la vista completa.',
   'v367 | 2026-12-04 | Celular (app instalada): el botón ⌂ Inicio vuelve a la pantalla de inicio (la vista mini de GDC, la misma que abre la app) en vez de a Carteras administradas. En la compu sigue yendo a Carteras.',
   'v366 | 2026-12-04 | Celular: "Lo que más se movió hoy" muestra hasta 10 activos que suben y 10 que bajan (antes 3 y 3).',
   'v365 | 2026-12-03 | Comprar/Vender en dólares: el precio en US$ (especie D) se pasa a pesos con el MEP, para todo tipo de activo, porque son dólares MEP; antes los Cedears usaban el CCL y la ganancia en USD salía inflada (~5%). Nueva opción "US$ cable" (especie C) que usa el CCL.',
