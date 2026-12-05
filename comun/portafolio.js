@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=365, APP_VERSION_FECHA='03/12/2026';
+var APP_VERSION=366, APP_VERSION_FECHA='04/12/2026';
 var APP_CHANGELOG=[
+  'v366 | 2026-12-04 | Celular: "Lo que más se movió hoy" muestra hasta 10 activos que suben y 10 que bajan (antes 3 y 3).',
   'v365 | 2026-12-03 | Comprar/Vender en dólares: el precio en US$ (especie D) se pasa a pesos con el MEP, para todo tipo de activo, porque son dólares MEP; antes los Cedears usaban el CCL y la ganancia en USD salía inflada (~5%). Nueva opción "US$ cable" (especie C) que usa el CCL.',
   'v364 | 2026-12-03 | Nueva ON CICAO (CNH Industrial Capital Cl.10, USD, vence 03/06/2028) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar CICAD en dólares se registra sobre CICAO.',
   'v363 | 2026-12-03 | Comprar y Vender en dólares: al lado del precio elegís $ o US$. En US$ cargás el precio en dólares (bonos por 100 VN) y la app lo pasa a pesos con el MEP del día para bonos, ON y FCI, o con el CCL para acciones y Cedears (en Vender podés poner el tipo de cambio a mano). Si escribís el ticker en dólares (AO29D, METAD) se carga sobre AO29 o META en US$. El movimiento guarda el precio en US$ y el tipo de cambio usado.',
@@ -11415,7 +11416,7 @@ function mobRender(d){
     else if(dd>=0&&dd<=15)al.push('📅<div>El período cierra en <b>'+dd+' día'+(dd!==1?'s':'')+'</b> ('+fd(prox)+')</div>');}}catch(e){}
   h+='<div class="mb"><div class="ml" style="margin-bottom:4px">Alertas</div>'+(al.length?al.map(function(a){return '<div class="mal">'+a+'</div>';}).join(''):'<div class="msub" style="font-size:.74rem">Sin alertas ✓</div>')+'</div>';
   var conCh=open.map(function(p){return {t:p.ticker,c:chOf(p)};}).filter(function(x){return x.c!=null&&x.c!==0;});
-  var up=conCh.filter(function(x){return x.c>0;}).sort(function(a,b){return b.c-a.c;}).slice(0,3),dn=conCh.filter(function(x){return x.c<0;}).sort(function(a,b){return a.c-b.c;}).slice(0,3);
+  var up=conCh.filter(function(x){return x.c>0;}).sort(function(a,b){return b.c-a.c;}).slice(0,10),dn=conCh.filter(function(x){return x.c<0;}).sort(function(a,b){return a.c-b.c;}).slice(0,10);
   var lst=function(a){return a.length?a.map(function(x){return '<div class="mrow"><span>'+x.t+'</span><span style="'+cl(x.c)+'">'+pc(x.c)+'</span></div>';}).join(''):'<div class="msub">—</div>';};
   h+='<div class="mb"><div class="ml" style="margin-bottom:6px">Lo que más se movió hoy</div><div class="mmv"><div>'+lst(up)+'</div><div>'+lst(dn)+'</div></div></div>';
   var lim=new Date();lim.setDate(lim.getDate()+7);var limS=lim.getFullYear()+'-'+('0'+(lim.getMonth()+1)).slice(-2)+'-'+('0'+lim.getDate()).slice(-2);
@@ -13387,7 +13388,7 @@ function miniRender(){
   try{if(typeof saludCalc==='function'&&typeof _gdcInitDone!=='undefined'&&_gdcInitDone){var sl=saludCalc({});if(sl.faltaN)av.push({c:'',i:'💱',t:'Faltan tipos de cambio ('+sl.faltaN+' día'+(sl.faltaN>1?'s':'')+')',s:sl.faltaTC.slice(0,2).join(' · '),g:'›',on:"miniAbrir('tipocambio')"});if(sl.neg&&sl.neg.length)av.push({c:'rj',i:'❗',t:'Cantidades negativas: '+sl.neg.slice(0,4).join(', '),s:'revisá los movimientos',g:'›',on:"miniAbrir('movimientos')"});}}catch(x){}
   // lo que más se movió hoy
   var mov=rows.filter(function(o){return o.ch!=null&&isFinite(o.ch)&&o.q>0;});
-  var subas=mov.slice().sort(function(a,b){return b.ch-a.ch;}).filter(function(o){return o.ch>0;}).slice(0,3),bajas=mov.slice().sort(function(a,b){return a.ch-b.ch;}).filter(function(o){return o.ch<0;}).slice(0,3);
+  var subas=mov.slice().sort(function(a,b){return b.ch-a.ch;}).filter(function(o){return o.ch>0;}).slice(0,10),bajas=mov.slice().sort(function(a,b){return a.ch-b.ch;}).filter(function(o){return o.ch<0;}).slice(0,10);
   var fila=function(o){return '<div class="r"><b>'+o.t+'</b><span class="'+cls(o.ch)+'">'+P(o.ch).replace(/,(\d)\d%$/,',$1%')+'</span></div>';};
   var h='<div class="top">'+(foto?'<img class="av" src="'+foto+'" alt="">':'<div class="av">'+String(CFG.nombre||'').slice(0,3)+'</div>')+
     '<div><div class="nom">'+nom+'</div><div class="est"><span class="dot" style="background:'+col+'" title="'+String(e.txt||'').replace(/"/g,'&quot;')+'"></span>'+est+'</div></div>'+
