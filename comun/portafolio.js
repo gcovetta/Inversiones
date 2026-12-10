@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=371, APP_VERSION_FECHA='10/12/2026';
+var APP_VERSION=372, APP_VERSION_FECHA='10/12/2026';
 var APP_CHANGELOG=[
+  'v372 | 2026-12-10 | Recuadro de tipos en 3 columnas (CER · HD · ON arriba, RV · Otros · Liquidez abajo): ON y Liquidez van a la derecha, sin alargar la pantalla.',
   'v371 | 2026-12-10 | Recuadro de tipos (Bono CER / Bono HD / RV): ahora suma ON y Liquidez como grupos propios y los % se calculan sobre el total con liquidez. Las ON ya no se cuentan dentro de Bono HD.',
   'v370 | 2026-12-10 | Nuevo bono CO35 (Provincia de Córdoba 8,6%, USD cable, ley NY, vence 03/02/2035) con su flujo de cupones y amortizaciones en las 5 carteras.',
   'v369 | 2026-12-10 | Nueva ON VSCXO (Vista Energy Cl. XXXI, USD cable 7,875%, ley NY, vence 08/04/2038) con su flujo de cupones y amortizaciones en las 5 carteras.',
@@ -11852,7 +11853,7 @@ function _nvCss(){if(document.getElementById('nv-css'))return;var st=document.cr
  '#nv-root .nvbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:7px 8px;background:var(--surface2);border-radius:10px;margin:10px 0;font-size:.76rem}'+
  '#nv-root .nvchip{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--border2);color:var(--text2);border-radius:999px;padding:3px 10px;font-size:.72rem;cursor:pointer;user-select:none}#nv-root .nvchip.on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:700}'+
  '#nv-root .nvsw{display:inline-flex;align-items:center;gap:6px;font-size:.74rem;color:var(--text2);cursor:pointer;padding:3px 8px;border-radius:8px;border:1px solid var(--border2);background:var(--bg)}#nv-root .nvsw i{width:24px;height:13px;border-radius:7px;background:var(--border2);position:relative;display:inline-block}#nv-root .nvsw i::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--text3)}#nv-root .nvsw.on{color:var(--text);border-color:var(--red)}#nv-root .nvsw.on i{background:rgba(240,82,82,.6)}#nv-root .nvsw.on i::after{left:13px;background:#fff}'+
- '#nv-root .nvdist{display:grid;grid-template-columns:repeat(4,minmax(0,270px));justify-content:start;gap:10px;margin-bottom:8px}#nv-root .nvbox{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px}'+
+ '#nv-root .nvdist{display:grid;grid-template-columns:repeat(3,minmax(0,270px)) minmax(0,400px);justify-content:start;gap:10px;margin-bottom:8px}#nv-root .nvbox{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px}'+
  '#nv-root .nvbk{display:grid;grid-template-columns:92px 1fr 26px;gap:8px;align-items:center;padding:4px 7px;border-radius:7px;cursor:pointer;font-size:.78rem;border:1px solid transparent}#nv-root .nvbk:hover{background:var(--surface2)}#nv-root .nvbk.on{background:var(--surface2);border-color:var(--text)}#nv-root .nvbk.dim{opacity:.4}#nv-root .nvbk .tr{height:12px;background:var(--bg);border-radius:4px;overflow:hidden}#nv-root .nvbk .tr span{display:block;height:100%;border-radius:0 4px 4px 0}#nv-root .nvbk .c{font-family:var(--mono);text-align:right;color:var(--text2)}'+
  '#nv-root .nvsum{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.76rem;color:var(--text2);margin:4px 0 6px}#nv-root .nvclr{color:var(--blue);cursor:pointer;font-size:.72rem}'+
  '#nv-root .nvtw{max-height:70vh;overflow:auto;border:1px solid var(--border);border-radius:10px}#nv-root table{width:100%;border-collapse:collapse;font-size:.78rem}'+
@@ -12264,13 +12265,14 @@ function _nvTipo(o){if(o.rv)return 'rv';var t=String(o.t||'');if(o.s==='on')retu
   if(o.s==='on'||/^(AL|GD|AE|AO|BB|BC|BP|BA|GE|CO)\d/.test(t))return 'hd';
   return 'otro';}
 function nvTipos(){var el=document.getElementById('nv-dT');if(!el)return;
-  var B=[['cer','Bono CER','#a78bfa'],['hd','Bono HD','#38bdf8'],['rv','RV','#22c55e'],['on','ON','#f59e0b'],['liq','Liquidez','#94a3b8'],['otro','Otros','#64748b']],S={},tot=0;
+  // orden en 3 columnas: arriba CER · HD · ON, abajo RV · Otros · Liquidez (lo nuevo va a la derecha, no abajo)
+  var B=[['cer','Bono CER','#a78bfa'],['hd','Bono HD','#38bdf8'],['on','ON','#f59e0b'],['rv','RV','#22c55e'],['otro','Otros','#64748b'],['liq','Liquidez','#94a3b8']],S={},tot=0;
   NV_ROWS.forEach(function(o){var u=o.usd||0;if(!(u>0))return;var k=_nvTipo(o);S[k]=(S[k]||0)+u;tot+=u;});
   // Liquidez (pesos y dólares sin invertir): el valor total con liquidez menos las posiciones
   try{var lq=(NV_K&&NV_K.val||0)-tot;if(lq>0.5){S.liq=lq;tot+=lq;}}catch(e){}
   // 2 columnas x 2 filas para que la tarjeta no quede más alta que las barras de filtros
-  el.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:2px 2px 0';
-  el.innerHTML=B.filter(function(b){return (b[0]!=='otro'&&b[0]!=='on'&&b[0]!=='liq')||S[b[0]]>0;}).map(function(b){var u=S[b[0]]||0,p=tot>0?u/tot*100:0;
+  el.style.cssText='display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 14px;padding:2px 2px 0';
+  el.innerHTML=B.map(function(b){var u=S[b[0]]||0,p=tot>0?u/tot*100:0;
     return '<div title="USD '+_nvN(u)+'"><div style="display:flex;justify-content:space-between;align-items:baseline;font-size:.76rem;margin-bottom:4px"><span>'+b[1]+'</span><span style="font-family:var(--mono);color:var(--text2)">'+Math.round(p)+'%</span></div><div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:'+p.toFixed(1)+'%;background:'+b[2]+';border-radius:0 4px 4px 0"></span></div></div>';}).join('');}
 // ─── ↔ Rotaciones: ventas seguidas de compras con esa plata (detectadas solas) y si la rotación sumó ───
 var ROT_OCU=null,_rotCalc={};
