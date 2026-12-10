@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=370, APP_VERSION_FECHA='10/12/2026';
+var APP_VERSION=371, APP_VERSION_FECHA='10/12/2026';
 var APP_CHANGELOG=[
+  'v371 | 2026-12-10 | Recuadro de tipos (Bono CER / Bono HD / RV): ahora suma ON y Liquidez como grupos propios y los % se calculan sobre el total con liquidez. Las ON ya no se cuentan dentro de Bono HD.',
   'v370 | 2026-12-10 | Nuevo bono CO35 (Provincia de Córdoba 8,6%, USD cable, ley NY, vence 03/02/2035) con su flujo de cupones y amortizaciones en las 5 carteras.',
   'v369 | 2026-12-10 | Nueva ON VSCXO (Vista Energy Cl. XXXI, USD cable 7,875%, ley NY, vence 08/04/2038) con su flujo de cupones y amortizaciones en las 5 carteras.',
   'v368 | 2026-12-04 | Celular (app instalada): en Carteras administradas, tocar una cartera (Ana, Omar, Hilda, Juli o GDC) abre su vista resumida, la misma que abre la app al iniciar. Desde ahí se puede pasar a la vista completa.',
@@ -12255,7 +12256,7 @@ function nvVal(){if(!_valOn())return;var cw=document.getElementById('nv-cards');
     '<div style="padding:.3rem 0 .2rem;overflow-x:auto"><table class="itb vtb"><tr class="hh"><td>Acción</td><td class="r">Precio USD</td><td class="r">P/E hoy</td><td class="r vhm">Mediana 5 años</td><td>Valuación</td><td>Rango 52 sem.</td><td class="r">Desde el máx.</td><td class="r vhm">Tu posición</td></tr>'+rows+'</table></div>'+
     '<div style="font-size:.7rem;color:var(--text3);line-height:1.5;padding:.2rem 0 .5rem">El P/E compara precio con ganancias: <b>"barata" no quiere decir "comprá"</b>, quiere decir que hoy se paga menos por cada dólar de ganancia que lo habitual para esa empresa (±15% = normal). Rayita: izquierda = cerca del mínimo del año, derecha = cerca del máximo. Precio de la acción en EE.UU. (no del Cedear). Datos de Finnhub, se actualizan una vez por día. Sin P/E = ETF o empresa sin ganancias.</div>');}
 // Tipo de activo: Bono CER (ajusta por inflación), Bono HD (paga en dólares), RV (acciones y Cedears), Otros (pesos a tasa, dólar linked, FCI).
-function _nvTipo(o){if(o.rv)return 'rv';var t=String(o.t||'');
+function _nvTipo(o){if(o.rv)return 'rv';var t=String(o.t||'');if(o.s==='on')return 'on';
   if(/^(TX\d|TZX|TC\d|DICP|PARP|CUAP|DIP0|PR13)/.test(t))return 'cer';
   if(/^(TZV|TV\d|D\d)/.test(t))return 'otro';
   var f=null;try{f=flujoDe(t);}catch(e){}
@@ -12263,11 +12264,13 @@ function _nvTipo(o){if(o.rv)return 'rv';var t=String(o.t||'');
   if(o.s==='on'||/^(AL|GD|AE|AO|BB|BC|BP|BA|GE|CO)\d/.test(t))return 'hd';
   return 'otro';}
 function nvTipos(){var el=document.getElementById('nv-dT');if(!el)return;
-  var B=[['cer','Bono CER','#a78bfa'],['hd','Bono HD','#38bdf8'],['rv','RV','#22c55e'],['otro','Otros','#64748b']],S={},tot=0;
+  var B=[['cer','Bono CER','#a78bfa'],['hd','Bono HD','#38bdf8'],['rv','RV','#22c55e'],['on','ON','#f59e0b'],['liq','Liquidez','#94a3b8'],['otro','Otros','#64748b']],S={},tot=0;
   NV_ROWS.forEach(function(o){var u=o.usd||0;if(!(u>0))return;var k=_nvTipo(o);S[k]=(S[k]||0)+u;tot+=u;});
+  // Liquidez (pesos y dólares sin invertir): el valor total con liquidez menos las posiciones
+  try{var lq=(NV_K&&NV_K.val||0)-tot;if(lq>0.5){S.liq=lq;tot+=lq;}}catch(e){}
   // 2 columnas x 2 filas para que la tarjeta no quede más alta que las barras de filtros
   el.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:2px 2px 0';
-  el.innerHTML=B.filter(function(b){return b[0]!=='otro'||S.otro>0;}).map(function(b){var u=S[b[0]]||0,p=tot>0?u/tot*100:0;
+  el.innerHTML=B.filter(function(b){return (b[0]!=='otro'&&b[0]!=='on'&&b[0]!=='liq')||S[b[0]]>0;}).map(function(b){var u=S[b[0]]||0,p=tot>0?u/tot*100:0;
     return '<div title="USD '+_nvN(u)+'"><div style="display:flex;justify-content:space-between;align-items:baseline;font-size:.76rem;margin-bottom:4px"><span>'+b[1]+'</span><span style="font-family:var(--mono);color:var(--text2)">'+Math.round(p)+'%</span></div><div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:'+p.toFixed(1)+'%;background:'+b[2]+';border-radius:0 4px 4px 0"></span></div></div>';}).join('');}
 // ─── ↔ Rotaciones: ventas seguidas de compras con esa plata (detectadas solas) y si la rotación sumó ───
 var ROT_OCU=null,_rotCalc={};
@@ -12370,12 +12373,12 @@ function _opPrev(k){var el=document.getElementById(k+'-prev');if(!el){var st=doc
   var r0=ppc0>0?(pxNow/ppc0-1)*100:null,r1=ppc1>0&&q1>0?(pxNow/ppc1-1)*100:null;
   var usd0=o?o.usd:0,usd1=buy?usd0+x.q*uUnit:Math.max(0,usd0-x.q*uUnit),tot1=x.tot+(buy?x.u:0),wt0=x.tot>0?usd0/x.tot*100:0,wt1=tot1>0?usd1/tot1*100:0;
   var max=+(CFG.maxPesoActivo||5),liq=(typeof INF_LAST!=='undefined'&&INF_LAST)?(INF_LAST.liqTotalUSD||0):null;
-  var tipo=function(row){try{return _nvTipo(row);}catch(e){return 'otro';}},S0={cer:0,hd:0,rv:0,otro:0};(NV_ROWS||[]).forEach(function(r){S0[tipo(r)]+=r.usd||0;});
+  var tipo=function(row){try{return _nvTipo(row);}catch(e){return 'otro';}},S0={cer:0,hd:0,rv:0,on:0,otro:0};(NV_ROWS||[]).forEach(function(r){S0[tipo(r)]+=r.usd||0;});
   var S1=JSON.parse(JSON.stringify(S0)),tp=tipo(o||{t:x.tk,s:x.s,rv:['bonos','on','fci','letras'].indexOf(x.s)<0});
   if(buy)S1[tp]+=x.q*uUnit;else{S1[tp]-=Math.min(usd0,x.q*uUnit);S1.otro+=x.u;}
   var t0=Object.keys(S0).reduce(function(a,k2){return a+S0[k2];},0)||1,t1=Object.keys(S1).reduce(function(a,k2){return a+S1[k2];},0)||1;
-  var col={cer:'#a78bfa',hd:'#38bdf8',rv:'#22c55e',otro:'#64748b'},nm={cer:'CER',hd:'HD',rv:'RV',otro:'Otros'};
-  var bar=function(S,t){return '<div class="opb">'+['cer','hd','rv','otro'].map(function(k2){return '<i style="width:'+(S[k2]/t*100).toFixed(1)+'%;background:'+col[k2]+'" title="'+nm[k2]+' '+w1(S[k2]/t*100)+'"></i>';}).join('')+'</div>';};
+  var col={cer:'#a78bfa',hd:'#38bdf8',rv:'#22c55e',on:'#f59e0b',otro:'#64748b'},nm={cer:'CER',hd:'HD',rv:'RV',on:'ON',otro:'Otros'};
+  var bar=function(S,t){return '<div class="opb">'+['cer','hd','rv','on','otro'].map(function(k2){return '<i style="width:'+(S[k2]/t*100).toFixed(1)+'%;background:'+col[k2]+'" title="'+nm[k2]+' '+w1(S[k2]/t*100)+'"></i>';}).join('')+'</div>';};
   var R=function(l,a,b,c){return '<div class="opr"><span>'+l+'</span><span class="a">'+a+'</span><span>→</span><span class="b" style="color:'+(c||'var(--text)')+'">'+b+'</span></div>';};
   var real=!buy&&ppc0>0?(x.px-ppc0)*x.q/x.tc*(isBonoUSDDirecto(x.tk)?x.tc:1)/((x.s==='bonos'||x.s==='on')?100:1):null;
   var h='<div class="opt">'+(buy?'Pagás':'Cobrás')+' <b>$ '+n0(x.q*x.px*((x.s==='bonos'||x.s==='on')?0.01:1))+'</b> ≈ <b class="port-sensitive">USD '+n0(x.u)+'</b></div>'+
@@ -12387,7 +12390,7 @@ function _opPrev(k){var el=document.getElementById(k+'-prev');if(!el){var st=doc
     (o&&o.up!=null&&q1>0?R('Al P. Venta','↑ '+o.up.toFixed(1).replace('.',',')+'%','↑ '+o.up.toFixed(1).replace('.',',')+'%'):'')+
     (real!=null?R('Ganancia realizada','—',(real>=0?'+':'−')+'USD '+n0(Math.abs(real)),real>=0?'var(--accent)':'var(--red)'):'')+
     '<div class="oph" style="margin-top:8px">Distribución por tipo · arriba hoy, abajo después</div>'+bar(S0,t0)+bar(S1,t1)+
-    '<div class="opl">'+['cer','hd','rv','otro'].filter(function(k2){return S0[k2]>0||S1[k2]>0;}).map(function(k2){return '<span><i style="background:'+col[k2]+'"></i>'+nm[k2]+' '+w1(S0[k2]/t0*100)+' → '+w1(S1[k2]/t1*100)+'</span>';}).join('')+'</div>';
+    '<div class="opl">'+['cer','hd','rv','on','otro'].filter(function(k2){return S0[k2]>0||S1[k2]>0;}).map(function(k2){return '<span><i style="background:'+col[k2]+'"></i>'+nm[k2]+' '+w1(S0[k2]/t0*100)+' → '+w1(S1[k2]/t1*100)+'</span>';}).join('')+'</div>';
   var W=[];
   if(buy&&liq!=null&&x.u>liq+1)W.push(['#f59e0b','💵 La liquidez es USD '+n0(liq)+': te faltan <b>USD '+n0(x.u-liq)+'</b> para esta compra.']);
   if(wt1>max&&wt1>wt0)W.push(['#f59e0b','⚖️ '+x.tk+' pasaría a pesar <b>'+w1(wt1)+'</b> de la cartera (tu máximo por activo es '+max+'%).']);
@@ -13645,7 +13648,7 @@ function saludPuntaje(){
   P.push({k:'Concentración',p:p1,m:25,d:exc.length?exc.length+' activo'+(exc.length>1?'s':'')+' arriba de su umbral':'Ningún activo pasa su umbral'});
   // 2) Diversificación por país / tipo (número efectivo de grupos)
   var G={};R.forEach(function(o){var k=o.rv?(o.s||'otro'):('rf_'+(function(){try{return _nvTipo(o);}catch(e){return 'otro';}})());G[k]=(G[k]||0)+o.usd;});var hhi=0,mayor=null;Object.keys(G).forEach(function(k){var w=G[k]/tot;hhi+=w*w;if(!mayor||G[k]>G[mayor])mayor=k;});
-  var nEf=hhi>0?1/hhi:1,p2=cl((nEf-1.5)/(5-1.5),0,1)*20,nomS={nyse:'EE.UU.',argentina:'acciones argentinas',brasil:'Brasil',europa:'Europa',china:'China',cripto:'cripto',bonos:'bonos',on:'ONs',fci:'FCI',rf_cer:'bonos CER',rf_hd:'bonos en dólares',rf_otro:'otra renta fija',rf_rv:'renta fija'};
+  var nEf=hhi>0?1/hhi:1,p2=cl((nEf-1.5)/(5-1.5),0,1)*20,nomS={nyse:'EE.UU.',argentina:'acciones argentinas',brasil:'Brasil',europa:'Europa',china:'China',cripto:'cripto',bonos:'bonos',on:'ONs',fci:'FCI',rf_cer:'bonos CER',rf_hd:'bonos en dólares',rf_on:'ONs',rf_otro:'otra renta fija',rf_rv:'renta fija'};
   if(p2<17)sug.push({c:'Diversificación',g:Math.min(20-p2,6),t:'Repartí mejor: '+f1(G[mayor]/tot*100)+'% está en '+(nomS[mayor]||mayor)});
   P.push({k:'Diversificación',p:p2,m:20,d:'Equivale a '+f1(nEf)+' grupos parejos · el mayor: '+(nomS[mayor]||mayor)+' '+Math.round(G[mayor]/tot*100)+'%'});
   // 3) Liquidez: ideal entre 3% y 15%
