@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=369, APP_VERSION_FECHA='10/12/2026';
+var APP_VERSION=370, APP_VERSION_FECHA='10/12/2026';
 var APP_CHANGELOG=[
+  'v370 | 2026-12-10 | Nuevo bono CO35 (Provincia de Córdoba 8,6%, USD cable, ley NY, vence 03/02/2035) con su flujo de cupones y amortizaciones en las 5 carteras.',
   'v369 | 2026-12-10 | Nueva ON VSCXO (Vista Energy Cl. XXXI, USD cable 7,875%, ley NY, vence 08/04/2038) con su flujo de cupones y amortizaciones en las 5 carteras.',
   'v368 | 2026-12-04 | Celular (app instalada): en Carteras administradas, tocar una cartera (Ana, Omar, Hilda, Juli o GDC) abre su vista resumida, la misma que abre la app al iniciar. Desde ahí se puede pasar a la vista completa.',
   'v367 | 2026-12-04 | Celular (app instalada): el botón ⌂ Inicio vuelve a la pantalla de inicio (la vista mini de GDC, la misma que abre la app) en vez de a Carteras administradas. En la compu sigue yendo a Carteras.',
@@ -710,7 +711,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
-  'BC37D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
+  'BC37D':'bonos','CO35':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
   'CLSIO':'on','CICAO':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
