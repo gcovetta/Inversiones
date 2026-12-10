@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=372, APP_VERSION_FECHA='10/12/2026';
+var APP_VERSION=373, APP_VERSION_FECHA='10/12/2026';
 var APP_CHANGELOG=[
+  'v373 | 2026-12-10 | Recuadro de tipos: nombres cortos (CER, HD, ON, RV, Otros, Liq.) para que entren en una línea; pasando el mouse se ve el nombre completo y el monto en USD.',
   'v372 | 2026-12-10 | Recuadro de tipos en 3 columnas (CER · HD · ON arriba, RV · Otros · Liquidez abajo): ON y Liquidez van a la derecha, sin alargar la pantalla.',
   'v371 | 2026-12-10 | Recuadro de tipos (Bono CER / Bono HD / RV): ahora suma ON y Liquidez como grupos propios y los % se calculan sobre el total con liquidez. Las ON ya no se cuentan dentro de Bono HD.',
   'v370 | 2026-12-10 | Nuevo bono CO35 (Provincia de Córdoba 8,6%, USD cable, ley NY, vence 03/02/2035) con su flujo de cupones y amortizaciones en las 5 carteras.',
@@ -12266,14 +12267,14 @@ function _nvTipo(o){if(o.rv)return 'rv';var t=String(o.t||'');if(o.s==='on')retu
   return 'otro';}
 function nvTipos(){var el=document.getElementById('nv-dT');if(!el)return;
   // orden en 3 columnas: arriba CER · HD · ON, abajo RV · Otros · Liquidez (lo nuevo va a la derecha, no abajo)
-  var B=[['cer','Bono CER','#a78bfa'],['hd','Bono HD','#38bdf8'],['on','ON','#f59e0b'],['rv','RV','#22c55e'],['otro','Otros','#64748b'],['liq','Liquidez','#94a3b8']],S={},tot=0;
+  var B=[['cer','CER','#a78bfa','Bonos CER'],['hd','HD','#38bdf8','Bonos hard dollar'],['on','ON','#f59e0b','Obligaciones negociables'],['rv','RV','#22c55e','Renta variable'],['otro','Otros','#64748b','Pesos a tasa, dólar linked, FCI'],['liq','Liq.','#94a3b8','Liquidez (pesos y dólares sin invertir)']],S={},tot=0;
   NV_ROWS.forEach(function(o){var u=o.usd||0;if(!(u>0))return;var k=_nvTipo(o);S[k]=(S[k]||0)+u;tot+=u;});
   // Liquidez (pesos y dólares sin invertir): el valor total con liquidez menos las posiciones
   try{var lq=(NV_K&&NV_K.val||0)-tot;if(lq>0.5){S.liq=lq;tot+=lq;}}catch(e){}
   // 2 columnas x 2 filas para que la tarjeta no quede más alta que las barras de filtros
   el.style.cssText='display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 14px;padding:2px 2px 0';
   el.innerHTML=B.map(function(b){var u=S[b[0]]||0,p=tot>0?u/tot*100:0;
-    return '<div title="USD '+_nvN(u)+'"><div style="display:flex;justify-content:space-between;align-items:baseline;font-size:.76rem;margin-bottom:4px"><span>'+b[1]+'</span><span style="font-family:var(--mono);color:var(--text2)">'+Math.round(p)+'%</span></div><div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:'+p.toFixed(1)+'%;background:'+b[2]+';border-radius:0 4px 4px 0"></span></div></div>';}).join('');}
+    return '<div title="'+b[3]+': USD '+_nvN(u)+'"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:.76rem;margin-bottom:4px;white-space:nowrap"><span>'+b[1]+'</span><span style="font-family:var(--mono);color:var(--text2)">'+Math.round(p)+'%</span></div><div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:'+p.toFixed(1)+'%;background:'+b[2]+';border-radius:0 4px 4px 0"></span></div></div>';}).join('');}
 // ─── ↔ Rotaciones: ventas seguidas de compras con esa plata (detectadas solas) y si la rotación sumó ───
 var ROT_OCU=null,_rotCalc={};
 function _rotUSD(m){var bon=(m.mercado==='BONOS'||m.mercado==='ON'||m.mercado==='FCI'),tc=bon?(getMEP(m.fecha)||getCCL(m.fecha)||m.ccl||MEP_HOY||CCL_HOY):(getCCL(m.fecha)||m.ccl||CCL_HOY);
