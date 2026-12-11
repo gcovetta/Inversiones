@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=373, APP_VERSION_FECHA='10/12/2026';
+var APP_VERSION=374, APP_VERSION_FECHA='11/12/2026';
 var APP_CHANGELOG=[
+  'v374 | 2026-12-11 | 📅 Flujos: las Lecaps/BONCER cero cupón (TZX27, TZX28, TZXD7, TZXD8, TZXM9, TZXS8, TZXY7…) ya no figuran "sin flujo": aparece su pago al vencimiento (100 × CER / CER de emisión), estimado con el CER de hoy.',
   'v373 | 2026-12-10 | Recuadro de tipos: nombres cortos (CER, HD, ON, RV, Otros, Liq.) para que entren en una línea; pasando el mouse se ve el nombre completo y el monto en USD.',
   'v372 | 2026-12-10 | Recuadro de tipos en 3 columnas (CER · HD · ON arriba, RV · Otros · Liquidez abajo): ON y Liquidez van a la derecha, sin alargar la pantalla.',
   'v371 | 2026-12-10 | Recuadro de tipos (Bono CER / Bono HD / RV): ahora suma ON y Liquidez como grupos propios y los % se calculan sobre el total con liquidez. Las ON ya no se cuentan dentro de Bono HD.',
@@ -823,6 +824,16 @@ function calcularCalendarioCobros(){
   pos.forEach(function(p){
     var tabla=flujoDe(p.ticker);
     var sector=getSector(p.ticker);
+    // BONCER cero cupón (TZX…): un solo pago al vencimiento = 100 × CER / CER de emisión, estimado con el CER de hoy
+    var zc=(!tabla&&typeof BONCER_ZC!=='undefined')?BONCER_ZC[p.ticker]:null;
+    if(zc){
+      if(zc.v<hoy)return;
+      var crz=null;try{if(typeof CER!=='undefined'&&!CER.m&&typeof cerCargar==='function')cerCargar();crz=(typeof _cerRef==='function')?_cerRef(new Date()):null;}catch(e){}
+      if(!crz){sinFlujo.push(p.ticker);return;}
+      var amz=Math.round(100*crz/zc.cer*p.qty/100*100)/100;
+      items.push({fecha:zc.v,ticker:p.ticker,moneda:'ARS',renta:0,amort:amz,total:amz,est:true});
+      return;
+    }
     if(!tabla){
       if(sector==='bonos'||sector==='on') sinFlujo.push(p.ticker);
       return;
