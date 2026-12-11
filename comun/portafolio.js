@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=374, APP_VERSION_FECHA='11/12/2026';
+var APP_VERSION=375, APP_VERSION_FECHA='11/12/2026';
 var APP_CHANGELOG=[
+  'v375 | 2026-12-11 | Flujos de fondos nuevos: NDG34 (Neuquén 7,35% USD cable, vence 08/2034), GD29 (Global 2029) y AL41 (Bonar 2041), por 100 VN. NDG34, CO35 y VSCXO se valúan con el CCL para la TIR (pagan en dólar cable).',
   'v374 | 2026-12-11 | 📅 Flujos: las Lecaps/BONCER cero cupón (TZX27, TZX28, TZXD7, TZXD8, TZXM9, TZXS8, TZXY7…) ya no figuran "sin flujo": aparece su pago al vencimiento (100 × CER / CER de emisión), estimado con el CER de hoy.',
   'v373 | 2026-12-10 | Recuadro de tipos: nombres cortos (CER, HD, ON, RV, Otros, Liq.) para que entren en una línea; pasando el mouse se ve el nombre completo y el monto en USD.',
   'v372 | 2026-12-10 | Recuadro de tipos en 3 columnas (CER · HD · ON arriba, RV · Otros · Liquidez abajo): ON y Liquidez van a la derecha, sin alargar la pantalla.',
@@ -715,7 +716,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
-  'BC37D':'bonos','CO35':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
+  'BC37D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
   'CLSIO':'on','CICAO':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
@@ -790,7 +791,7 @@ function flujoBase(t){if(FLUJOS_BONOS[t])return t;var b=FLUJOS_ALIAS[t]||(isBono
 function flujoDe(t){var b=flujoBase(t);return b?FLUJOS_BONOS[b]:null;}
 // Bonos que pagan en dólar cable (CCL): ley Nueva York (Provincia de Buenos Aires 2037 y Globales). Su precio en pesos
 // se pasa a dólares con el CCL (no con el MEP), así la TIR incluye la brecha CCL/MEP que cobrás en cada pago.
-var BONOS_CABLE=new Set(['BC37D','BB37D','GD29','GD30','GD35','GD38','GD41','GD46']);
+var BONOS_CABLE=new Set(['BC37D','BB37D','NDG34','CO35','VSCXO','GD29','GD30','GD35','GD38','GD41','GD46']);
 function esBonoCable(t){var b=(typeof flujoBase==='function'&&flujoBase(t))||t;return BONOS_CABLE.has(t)||BONOS_CABLE.has(b);}
 function calcularTIRReal(ticker){
   var tabla=flujoDe(ticker);
