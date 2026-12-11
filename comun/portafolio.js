@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=377, APP_VERSION_FECHA='11/12/2026';
+var APP_VERSION=378, APP_VERSION_FECHA='11/12/2026';
 var APP_CHANGELOG=[
+  'v378 | 2026-12-11 | Flujos de TZV27 (dólar linked cero cupón, 30/06/2027), TXMD8 (dual TAMAR/CER, 15/12/2028) y TXMD9 (dual TAMAR/CER, 14/12/2029): un solo pago al vencimiento, estimado con los valores del 11/12/2026.',
   'v377 | 2026-12-11 | Flujo de fondos del AL30 (Bonar 2030, USD MEP), por 100 VN originales; también vale para AL30D.',
   'v376 | 2026-12-11 | Flujo de fondos del GD35 (Global 2035, USD cable), por 100 VN, con renta y amortización separadas.',
   'v375 | 2026-12-11 | Flujos de fondos nuevos: NDG34 (Neuquén 7,35% USD cable, vence 08/2034), GD29 (Global 2029) y AL41 (Bonar 2041), por 100 VN. NDG34, CO35 y VSCXO se valúan con el CCL para la TIR (pagan en dólar cable).',
