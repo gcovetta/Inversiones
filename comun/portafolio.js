@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=376, APP_VERSION_FECHA='11/12/2026';
+var APP_VERSION=377, APP_VERSION_FECHA='11/12/2026';
 var APP_CHANGELOG=[
+  'v377 | 2026-12-11 | Flujo de fondos del AL30 (Bonar 2030, USD MEP), por 100 VN originales; también vale para AL30D.',
   'v376 | 2026-12-11 | Flujo de fondos del GD35 (Global 2035, USD cable), por 100 VN, con renta y amortización separadas.',
   'v375 | 2026-12-11 | Flujos de fondos nuevos: NDG34 (Neuquén 7,35% USD cable, vence 08/2034), GD29 (Global 2029) y AL41 (Bonar 2041), por 100 VN. NDG34, CO35 y VSCXO se valúan con el CCL para la TIR (pagan en dólar cable).',
   'v374 | 2026-12-11 | 📅 Flujos: las Lecaps/BONCER cero cupón (TZX27, TZX28, TZXD7, TZXD8, TZXM9, TZXS8, TZXY7…) ya no figuran "sin flujo": aparece su pago al vencimiento (100 × CER / CER de emisión), estimado con el CER de hoy.',
@@ -717,7 +718,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
-  'BC37D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
+  'BC37D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','AL30':'bonos','AL30D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
   'CLSIO':'on','CICAO':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
