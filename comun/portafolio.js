@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=379, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=380, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v380 | 2026-12-17 | Alertas: se ignoran los caracteres invisibles que agrega WhatsApp al principio del mensaje (antes "CROX Cerrando posición" no se leía por eso).',
   'v379 | 2026-12-17 | Alertas de WhatsApp: se leen "CROX Cerrando posición" (venta total a mercado) aunque el ticker no esté en el panel de precios; "Byma y ecog vendo 50% de mi tenencia" (venta del 50% de cada uno); "TMUS pueden iniciar posición" (compra a mercado) y precios con signo ("AO28 compré a $138430"). Antes esos mensajes se descartaban o quedaban sin entender.',
   'v378 | 2026-12-11 | Flujos de TZV27 (dólar linked cero cupón, 30/06/2027), TXMD8 (dual TAMAR/CER, 15/12/2028) y TXMD9 (dual TAMAR/CER, 14/12/2029): un solo pago al vencimiento, estimado con los valores del 11/12/2026.',
   'v377 | 2026-12-11 | Flujo de fondos del AL30 (Bonar 2030, USD MEP), por 100 VN originales; también vale para AL30D.',
@@ -7055,7 +7056,7 @@ function _alTk(w){ w=String(w||'').replace('*',''); var t=w.toUpperCase(); retur
 function alInterpretarTodas(msg){
   var t=msg.txt, L=t.toLowerCase(), T=alTickers(t), res={items:[],ignorar:false,info:false,correccion:null};
   // Ticker que no está en el panel de precios (CROX, QUBT…): si el mensaje arranca con una palabra en MAYÚSCULAS, es el ticker
-  if(!T.length){ var mt0=t.match(/^[\s🚨👉🏻*]*([A-Z]{2,5}\d{0,2})\b/); if(mt0&&!AL_STOP.test(mt0[1])) T=[mt0[1]]; }
+  if(!T.length){ var mt0=t.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g,'').match(/^[\s🚨👉🏻*]*([A-Z]{2,5}\d{0,2})\b/); if(mt0&&!AL_STOP.test(mt0[1])) T=[mt0[1]]; }
   var base=function(k){ return {id:alHash(msg.f+msg.h+t+(k?'|'+k:'')),f:msg.f,h:msg.h,txt:t}; };
   if(t.trim().length<4||/zoom\.us|zoom meeting|est[aá] escribiendo|quit[oó] a|a[nñ]adi[oó] a|se uni[oó]|cambi[oó] (el|la) (nombre|descripci|foto)|elimin[oó] este mensaje/i.test(t)){ res.ignorar=true; return res; }
   var mc=L.match(/\b([a-z]{2,5}\d{0,2}[a-z]{0,2})\s+error\s+de\s+tip\w*,?\s*no\s+([a-z]{2,5}\d{0,2}[a-z]{0,2})/);
