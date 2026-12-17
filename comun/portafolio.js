@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=391, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=392, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v392 | 2026-12-17 | 📏 Regla: en el cartel del gráfico el tiempo va compacto (2S 1D, 5D); abajo sigue en palabras.',
   'v391 | 2026-12-17 | 📈 Historial de precio: el último punto es el precio de hoy en vivo (el mismo que usa el portafolio), no solo el cierre de ayer. Antes AVGO aparecía debajo del PPC en el gráfico y +3% en el portafolio porque hoy subió 4%.',
   'v390 | 2026-12-17 | 📏 Regla del historial de precio: además del %, el cartel del gráfico muestra el tiempo entre los dos puntos (días, o semanas y días si pasaron 7 o más).',
   'v389 | 2026-12-17 | Alertas: una compra sin precio en un mensaje que nombra varios activos ("Compre BMA" y abajo "me gustan Bma, ypf, vist…") toma los activos de la línea donde está la orden de compra; antes quedaba en No entendí.',
@@ -11787,7 +11788,7 @@ function phRango(k){
     if(P.length===2){var up=_phSt.val[R[1]]>=_phSt.val[R[0]],col=up?'rgba(0,230,118,':'rgba(255,82,82,';
       c.fillStyle=col+'.10)';c.fillRect(Math.min(P[0].x,P[1].x),Math.min(P[0].y,P[1].y),Math.abs(P[1].x-P[0].x),Math.abs(P[1].y-P[0].y));
       c.strokeStyle=col+'.9)';c.lineWidth=1.5;c.setLineDash([]);c.beginPath();c.moveTo(P[0].x,P[0].y);c.lineTo(P[1].x,P[1].y);c.stroke();
-      var pcv=(_phSt.val[R[1]]/_phSt.val[R[0]]-1)*100,dd=Math.round((new Date(_phSt.lab[R[1]]+'T12:00:00')-new Date(_phSt.lab[R[0]]+'T12:00:00'))/864e5),tx=pcTxt(pcv)+' · '+_phDur(dd);c.font='bold 12px monospace';var tw=c.measureText(tx).width+10,lx=Math.min(Math.max((P[0].x+P[1].x)/2-tw/2,ca.left),ca.right-tw),ly=Math.max(Math.min(P[0].y,P[1].y)-22,ca.top);
+      var pcv=(_phSt.val[R[1]]/_phSt.val[R[0]]-1)*100,dd=Math.round((new Date(_phSt.lab[R[1]]+'T12:00:00')-new Date(_phSt.lab[R[0]]+'T12:00:00'))/864e5),tx=pcTxt(pcv)+' · '+_phDurC(dd);c.font='bold 12px monospace';var tw=c.measureText(tx).width+10,lx=Math.min(Math.max((P[0].x+P[1].x)/2-tw/2,ca.left),ca.right-tw),ly=Math.max(Math.min(P[0].y,P[1].y)-22,ca.top);
       c.fillStyle='rgba(10,18,32,.9)';c.fillRect(lx,ly,tw,18);c.fillStyle=col+'1)';c.fillText(tx,lx+5,ly+13);}
     P.forEach(function(p){c.strokeStyle='rgba(255,255,255,.45)';c.setLineDash([3,3]);c.lineWidth=1;c.beginPath();c.moveTo(p.x,ca.top);c.lineTo(p.x,ca.bottom);c.stroke();
       c.setLineDash([]);c.fillStyle='#fff';c.beginPath();c.arc(p.x,p.y,4,0,Math.PI*2);c.fill();});
@@ -11803,6 +11804,7 @@ function phRango(k){
         y:{min:ymin,max:ymax,title:{display:true,text:bono?'USD cada 100 VN':'USD por unidad',color:txt,font:{size:10}},ticks:{color:txt,maxTicksLimit:6,callback:function(v){return f(+v);}},grid:{color:grid}},
         y1:{position:'right',min:(ymin/ini-1)*100,max:(ymax/ini-1)*100,title:{display:true,text:'% vs inicio del período',color:txt,font:{size:10}},ticks:{color:txt,maxTicksLimit:6,callback:function(v){return pcTxt(+v);}},grid:{display:false}}}}});
 }
+function _phDurC(d){d=Math.abs(d);var w=Math.floor(d/7),r=d%7;return w?w+'S'+(r?' '+r+'D':''):r+'D';}
 function _phDur(d){d=Math.abs(d);if(d<7)return d+(d===1?' día':' días');var w=Math.floor(d/7),r=d%7;return w+(w===1?' semana':' semanas')+(r?' y '+r+(r===1?' día':' días'):'');}
 function phReglaTxt(R){
   var el=document.getElementById('ph-regla');if(!el)return;
