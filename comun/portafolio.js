@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=387, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=388, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v388 | 2026-12-17 | Alertas: el lector reconoce tickers de una letra y un número (A3, Y1…), también en minúscula ("a3 compré a 2650"); antes quedaban en No entendí. "Para vender en N" / "vender a N" se toma como objetivo de la compra. Los no entendidos se reintentan al cargar, así la de A3 de hoy entra sola.',
   'v387 | 2026-12-17 | 📈 Historial de precio (el botón al lado del ticker): el eje izquierdo dice qué es (USD, o USD cada 100 VN en bonos y ON) y hay un eje derecho con el % contra el inicio del período. 📏 Regla: tocás un punto y después otro, y muestra el % de suba o baja entre los dos, los días y los precios; un tercer toque la borra. El tooltip suma el % contra el inicio y contra tu PPC.',
   'v386 | 2026-12-17 | Panel de cotizaciones más angosto: la Brecha CCL/MEP va dentro del cuadro del MEP y los cuadros tienen menos margen, así todo entra en la primera línea. Nueva ON PLC7O (Pluspetrol Cl.7, USD cable 7,55%, ley NY, vence 30/09/2037) con su flujo de cupones y amortización en las 5 carteras.',
   'v385 | 2026-12-17 | Panel de cotizaciones: nueva "Brecha" CCL/MEP en % ((CCL ÷ MEP − 1) × 100), al lado del MEP. Se actualiza sola con cada refresco de cotizaciones y además cada 5 minutos con la página abierta.',
@@ -7037,7 +7038,7 @@ function alHash(s){ var h=0; s=String(s); for(var i=0;i<s.length;i++){ h=((h<<5)
 var AL_STOP=/^(DE|SE|LA|EL|EN|UN|UNA|SI|NO|LO|ES|YA|MAS|QUE|CON|POR|HOY|SU|MI|TU|META|CAT|DIA|DIAS|COME|PARA|TODOS|BUENAS|LOS|LAS|DEL|AL|ON|USD|ARS|MEP|CCL|TIR|FCI|ETF|ADR|ADRS|PESOS|CAJA|HOLA|OJO|BONO|BONOS|IDEA|OTRA|OTRO|ESTE|ESTA|ESO|ESA|ACA|RIESGO|ALTO|MEDIO|BAJO|VER|TODO|HAY|SER|VAN|BIEN|MUY|SOLO|PERO|PLAZO)$/;
 function alTickers(txt){
   var out=[], seen={};
-  (txt.match(/\*?\b[A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2}\b/g)||[]).forEach(function(w){
+  (txt.match(/\*?\b(?:[A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2}|[A-Za-z]\d{1,2}[A-Za-z]{0,2})\b/g)||[]).forEach(function(w){
     w=w.replace('*',''); var t=w.toUpperCase();
     if(seen[t]||!ARB_PUNTAS[t]) return;
     if(AL_STOP.test(t)&&w!==t) return;
@@ -7073,7 +7074,7 @@ function alInterpretarTodas(msg){
       var mp=L.match(/(?:hasta|no\s+pagar\s+(?:m[aá]s|arriba)\s+de|\ba)\s+(\d[\d.,]*)(?![\d.,]*\s*%)/); if(mp) add(T[0],alNum(mp[1]));
     }
     var cps=res.items.filter(function(x){return x.tipo==='compra';});
-    if(cps.length===1){ var mo=L.match(/objetivo[^\d]{0,40}([\d.,]+)/), ms=L.match(/stop(?:\s*loss)?[^\d]{0,20}([\d.,]+)/); cps[0].obj=mo?alNum(mo[1]):null; cps[0].stop=ms?alNum(ms[1]):null; }
+    if(cps.length===1){ var mo=L.match(/objetivo[^\d]{0,40}([\d.,]+)/)||L.match(/para\s+vender\s+(?:en|a)\s+\$?\s*([\d.,]+)/), ms=L.match(/stop(?:\s*loss)?[^\d]{0,20}([\d.,]+)/); cps[0].obj=mo?alNum(mo[1]):null; cps[0].stop=ms?alNum(ms[1]):null; }
   }
   // Un solo activo con precio y sin orden de venta: es para comprar ("BDC33 … A 171300")
   if(!res.items.length&&T.length===1&&!(una&&una.tipo==='venta')){
@@ -7157,7 +7158,7 @@ function alInterpretar(msg){
   if(T.length&&/compr|pag|llev/.test(L)){
     var mp=L.match(/hasta\s+([\d.,]+)/)||L.match(/\ba\s+([\d.,]+)/);
     if(mp){
-      var mo=L.match(/objetivo[^\d]{0,40}([\d.,]+)/), ms=L.match(/stop(?:\s*loss)?[^\d]{0,20}([\d.,]+)/);
+      var mo=L.match(/objetivo[^\d]{0,40}([\d.,]+)/)||L.match(/para\s+vender\s+(?:en|a)\s+\$?\s*([\d.,]+)/), ms=L.match(/stop(?:\s*loss)?[^\d]{0,20}([\d.,]+)/);
       return Object.assign(base,{tipo:'compra',t:T[0],px:alNum(mp[1]),obj:mo?alNum(mo[1]):null,stop:ms?alNum(ms[1]):null});
     }
   }
