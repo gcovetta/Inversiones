@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=389, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=390, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v390 | 2026-12-17 | 📏 Regla del historial de precio: además del %, el cartel del gráfico muestra el tiempo entre los dos puntos (días, o semanas y días si pasaron 7 o más).',
   'v389 | 2026-12-17 | Alertas: una compra sin precio en un mensaje que nombra varios activos ("Compre BMA" y abajo "me gustan Bma, ypf, vist…") toma los activos de la línea donde está la orden de compra; antes quedaba en No entendí.',
   'v388 | 2026-12-17 | Alertas: el lector reconoce tickers de una letra y un número (A3, Y1…), también en minúscula ("a3 compré a 2650"); antes quedaban en No entendí. "Para vender en N" / "vender a N" se toma como objetivo de la compra. Los no entendidos se reintentan al cargar, así la de A3 de hoy entra sola.',
   'v387 | 2026-12-17 | 📈 Historial de precio (el botón al lado del ticker): el eje izquierdo dice qué es (USD, o USD cada 100 VN en bonos y ON) y hay un eje derecho con el % contra el inicio del período. 📏 Regla: tocás un punto y después otro, y muestra el % de suba o baja entre los dos, los días y los precios; un tercer toque la borra. El tooltip suma el % contra el inicio y contra tu PPC.',
@@ -11781,7 +11782,7 @@ function phRango(k){
     if(P.length===2){var up=_phSt.val[R[1]]>=_phSt.val[R[0]],col=up?'rgba(0,230,118,':'rgba(255,82,82,';
       c.fillStyle=col+'.10)';c.fillRect(Math.min(P[0].x,P[1].x),Math.min(P[0].y,P[1].y),Math.abs(P[1].x-P[0].x),Math.abs(P[1].y-P[0].y));
       c.strokeStyle=col+'.9)';c.lineWidth=1.5;c.setLineDash([]);c.beginPath();c.moveTo(P[0].x,P[0].y);c.lineTo(P[1].x,P[1].y);c.stroke();
-      var pcv=(_phSt.val[R[1]]/_phSt.val[R[0]]-1)*100,tx=pcTxt(pcv);c.font='bold 12px monospace';var tw=c.measureText(tx).width+10,lx=Math.min(Math.max((P[0].x+P[1].x)/2-tw/2,ca.left),ca.right-tw),ly=Math.max(Math.min(P[0].y,P[1].y)-22,ca.top);
+      var pcv=(_phSt.val[R[1]]/_phSt.val[R[0]]-1)*100,dd=Math.round((new Date(_phSt.lab[R[1]]+'T12:00:00')-new Date(_phSt.lab[R[0]]+'T12:00:00'))/864e5),tx=pcTxt(pcv)+' · '+_phDur(dd);c.font='bold 12px monospace';var tw=c.measureText(tx).width+10,lx=Math.min(Math.max((P[0].x+P[1].x)/2-tw/2,ca.left),ca.right-tw),ly=Math.max(Math.min(P[0].y,P[1].y)-22,ca.top);
       c.fillStyle='rgba(10,18,32,.9)';c.fillRect(lx,ly,tw,18);c.fillStyle=col+'1)';c.fillText(tx,lx+5,ly+13);}
     P.forEach(function(p){c.strokeStyle='rgba(255,255,255,.45)';c.setLineDash([3,3]);c.lineWidth=1;c.beginPath();c.moveTo(p.x,ca.top);c.lineTo(p.x,ca.bottom);c.stroke();
       c.setLineDash([]);c.fillStyle='#fff';c.beginPath();c.arc(p.x,p.y,4,0,Math.PI*2);c.fill();});
@@ -11797,13 +11798,14 @@ function phRango(k){
         y:{min:ymin,max:ymax,title:{display:true,text:bono?'USD cada 100 VN':'USD por unidad',color:txt,font:{size:10}},ticks:{color:txt,maxTicksLimit:6,callback:function(v){return f(+v);}},grid:{color:grid}},
         y1:{position:'right',min:(ymin/ini-1)*100,max:(ymax/ini-1)*100,title:{display:true,text:'% vs inicio del período',color:txt,font:{size:10}},ticks:{color:txt,maxTicksLimit:6,callback:function(v){return pcTxt(+v);}},grid:{display:false}}}}});
 }
+function _phDur(d){d=Math.abs(d);if(d<7)return d+(d===1?' día':' días');var w=Math.floor(d/7),r=d%7;return w+(w===1?' semana':' semanas')+(r?' y '+r+(r===1?' día':' días'):'');}
 function phReglaTxt(R){
   var el=document.getElementById('ph-regla');if(!el)return;
   if(!R||!R.length){el.innerHTML='📏 Regla: tocá un punto del gráfico y después otro para ver el % entre los dos.';return;}
   var L=_phSt.lab,V=_phSt.val,f=_phSt.f,fdm=_phSt.fdm;
   if(R.length===1){el.innerHTML='📏 Desde '+fdm(L[R[0]])+' (USD '+f(V[R[0]])+') · tocá el segundo punto';return;}
   var a=R[0],b=R[1],pc=(V[b]/V[a]-1)*100,dias=Math.round((new Date(L[b]+'T12:00:00')-new Date(L[a]+'T12:00:00'))/864e5);
-  el.innerHTML='📏 '+fdm(L[a])+' → '+fdm(L[b])+' · USD '+f(V[a])+' → '+f(V[b])+' · <b style="color:'+(pc>=0?'var(--green)':'var(--red)')+'">'+(pc>=0?'+':'−')+Math.abs(pc).toFixed(2).replace('.',',')+'%</b> en '+Math.abs(dias)+' días <span style="color:var(--text3)">(tocá otra vez para empezar de nuevo)</span>';
+  el.innerHTML='📏 '+fdm(L[a])+' → '+fdm(L[b])+' · USD '+f(V[a])+' → '+f(V[b])+' · <b style="color:'+(pc>=0?'var(--green)':'var(--red)')+'">'+(pc>=0?'+':'−')+Math.abs(pc).toFixed(2).replace('.',',')+'%</b> en '+_phDur(dias)+' <span style="color:var(--text3)">(tocá otra vez para empezar de nuevo)</span>';
 }
 
 // ─── 📊 Base 100: rendimiento acumulado para comparar carteras en el index ──
