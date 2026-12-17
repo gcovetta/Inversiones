@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=380, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=381, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v381 | 2026-12-17 | 🔗 Al abrir la fila de un bono, "Compras abiertas" muestra cada compra con su %, y si vino de una rotación o arbitraje (venta de otro bono en los mismos minutos), "↩ de AO28" y el % encadenado con el resultado del bono que vendiste. 📲 Alertas: las ventas de activos que no tenés no avisan (quedan plegadas aparte; los arbitrajes sí siguen), en compras se ve cuánto tenés y con qué resultado, y nuevo 📊 Cómo le fue a las recomendaciones. 📅 Flujos: cobros por mes de los próximos 12 meses en $ y US$. Chip "sin flujo" en los bonos y ON sin flujo de fondos cargado.',
   'v380 | 2026-12-17 | Alertas: se ignoran los caracteres invisibles que agrega WhatsApp al principio del mensaje (antes "CROX Cerrando posición" no se leía por eso).',
   'v379 | 2026-12-17 | Alertas de WhatsApp: se leen "CROX Cerrando posición" (venta total a mercado) aunque el ticker no esté en el panel de precios; "Byma y ecog vendo 50% de mi tenencia" (venta del 50% de cada uno); "TMUS pueden iniciar posición" (compra a mercado) y precios con signo ("AO28 compré a $138430"). Antes esos mensajes se descartaban o quedaban sin entender.',
   'v378 | 2026-12-11 | Flujos de TZV27 (dólar linked cero cupón, 30/06/2027), TXMD8 (dual TAMAR/CER, 15/12/2028) y TXMD9 (dual TAMAR/CER, 14/12/2029): un solo pago al vencimiento, estimado con los valores del 11/12/2026.',
@@ -969,7 +970,7 @@ function renderFlujosPage(){
     elRes.innerHTML=grupo
       ?card('Próximo cobro',_flujosFechaDDMM(grupo.fecha),'en '+_flujosDiasHasta(grupo.fecha)+' días · '+grupo.items.map(function(it){return it.ticker+' '+_flujosFmtMoneda(it.moneda,it.total);}).join(', '))+
        card('Próximos 30 días',_flujosFmtTotales(t30))+
-       card('Próximos 90 días',_flujosFmtTotales(t90))
+       card('Próximos 90 días',_flujosFmtTotales(t90))+(function(){try{return flujosPorMes(cal);}catch(e){return '';}})()
       :card('Próximo cobro','—','sin cobros pendientes');
   }
   var tbody=document.getElementById('flujo-page-tbody');
@@ -6844,7 +6845,7 @@ function arbPushPublicar(){
   if(typeof CFG==='undefined'||!CFG.push||typeof sbSetConfig!=='function') return;
   clearTimeout(_arbPushT);
   _arbPushT=setTimeout(function(){ try{
-    var al=(typeof alActivo==='function'&&alActivo())?AL_ITEMS.filter(alVigente).map(function(a){ var e=alEval(a); return {id:a.id,f:a.f,tipo:a.tipo,t:a.t,px:a.px,a:a.a,b:a.b,op:a.op,val:a.val,compra:a.compra,vende:a.vende,pv:a.pv,pc:a.pc,pct:a.pct,txt:alTexto(a),tengo:e.vende?arbTenencia(e.vende)>0:true}; }):[];
+    var al=(typeof alActivo==='function'&&alActivo())?AL_ITEMS.filter(alVigente).map(function(a){ var e=alEval(a); return {id:a.id,f:a.f,tipo:a.tipo,t:a.t,px:a.px,a:a.a,b:a.b,op:a.op,val:a.val,compra:a.compra,vende:a.vende,pv:a.pv,pc:a.pc,pct:a.pct,txt:alTexto(a),tengo:(a.tipo==='venta'&&e.vende)?arbTenencia(e.vende)>0:true}; }):[];
     sbSetConfig('push_arb',{ts:Date.now(),reglas:arbPushReglas(),alertas:al}); }catch(e){} },2500);
 }
 
@@ -7191,7 +7192,10 @@ function alAgregar(a){
     a.reemplaza={f:ant.f,h:ant.h,txt:alTexto(ant)};
     AL_ITEMS=AL_ITEMS.filter(function(x){ return alClave(x)!==k; });
   }
-  a.alta=Date.now(); AL_ITEMS.push(a);
+  a.alta=Date.now();
+  // precio del momento en que llegó (para el seguimiento de cómo le fue a la recomendación)
+  try{ if(!(a.px0>0)&&(a.tipo==='compra'||a.tipo==='venta')&&(Date.now()-Date.parse(a.f+'T12:00:00'))/86400000<1.5){ var pz=ARB_PUNTAS[String(a.t).toUpperCase()]||{}, v0=a.tipo==='compra'?(pz.ask||pz.c):(pz.bid||pz.c); if(v0>0) a.px0=v0; } }catch(e){}
+  AL_ITEMS.push(a);
   return ex.length?'reemplazo':'nueva';
 }
 function alOrdenar(){ AL_ITEMS.sort(function(x,y){ return alOrden(x)<alOrden(y)?1:alOrden(x)>alOrden(y)?-1:0; }); }
@@ -7312,7 +7316,7 @@ function alPintar(){
       '<td>'+est+'</td><td class="al-txt">'+(a.chat?'<span class="al-chip '+a.chat+'">'+a.chat+'</span> ':'')+esc(alTexto(a))+(a.via==='wa'?' <span class="arb-scan-sub" style="display:inline">· WhatsApp</span>':'')+'</td>'+
       '<td>'+(a.mercado?'<span class="arb-scan-sub">—</span>':'<input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal">')+'</td>'+
       '<td>'+(e.ahora||'—')+(e.det?'<span class="arb-scan-sub">'+e.det+'</span>':'')+'</td>'+
-      '<td>'+(e.vende?(ten>0?Math.round(ten).toLocaleString('es-AR')+' '+e.vende:'<span class="arb-scan-sub">sin '+e.vende+'</span>'):'—')+'</td>'+
+      '<td>'+(e.vende?(ten>0?Math.round(ten).toLocaleString('es-AR')+' '+e.vende+_alRes(e.vende):'<span class="arb-scan-sub">sin '+e.vende+'</span>'):(a.tipo==='compra'?(function(){var tc=arbTenencia(a.t);return tc>0?Math.round(tc).toLocaleString('es-AR')+' '+a.t+_alRes(a.t):'<span class="arb-scan-sub">no tenés</span>';})():'—'))+'</td>'+
       '<td>'+a.f.split('-').reverse().slice(0,2).join('/')+(a.h?' '+a.h:'')+(vig?'':'<span class="arb-scan-sub">'+(a.pausa?'en pausa':'vieja: no avisa')+'</span>')+(a.reemplaza?'<span class="arb-scan-sub" title="'+esc(a.reemplaza.txt)+'">reemplaza a la del '+a.reemplaza.f.split('-').reverse().slice(0,2).join('/')+'</span>':'')+'</td>'+
       '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="alPausa(\''+a.id+'\')" title="'+(a.pausa?'Volver a avisar':'No avisar')+'">'+(a.pausa?'▶':'⏸')+'</button> <button class="btn btn-sm" onclick="alBorrar(\''+a.id+'\')" title="Borrar la alerta">✕</button></td></tr>';
   };
@@ -7324,9 +7328,14 @@ function alPintar(){
   var h='<div class="al-wa-l">'+alWaEstado()+'</div>';
   if(!L.length) h+='<div class="arb-scan-msg">Todavía no hay alertas. Llegan solas desde WhatsApp Web, o pegá arriba los mensajes y tocá Leer alertas.</div>';
   else{
-    var cv=L.filter(function(o){ return o.a.tipo==='compra'||o.a.tipo==='venta'; }), ar=L.filter(function(o){ return o.a.tipo==='ratio'||o.a.tipo==='pase'; });
+    var cv0=L.filter(function(o){ return o.a.tipo==='compra'||o.a.tipo==='venta'; }), ar=L.filter(function(o){ return o.a.tipo==='ratio'||o.a.tipo==='pase'; });
+    // ventas de activos que no tenés: no son alertas para vos (quedan guardadas abajo, plegadas)
+    var sinT=function(o){ return o.a.tipo==='venta'&&!(arbTenencia(o.a.t)>0); };
+    var cv=cv0.filter(function(o){ return !sinT(o); }), cvNo=cv0.filter(sinT);
     h+=tabla('🛒 Compra y venta','precio de un activo (para comprar, la punta vendedora; para vender, la compradora)',cv);
+    if(cvNo.length) h+='<details class="al-info"><summary>🚫 Ventas de activos que no tenés ('+cvNo.length+') <span class="arb-scan-sub" style="display:inline">no te avisan</span></summary>'+cvNo.map(function(o){return '<div class="al-ne">'+(o.a.chat?'<span class="al-chip '+o.a.chat+'">'+o.a.chat+'</span> ':'')+o.a.f.split('-').reverse().slice(0,2).join('/')+' · '+esc(alTexto(o.a))+' <a href="#" onclick="alBorrar(\''+o.a.id+'\');return false" title="Borrar">✕</a></div>';}).join('')+'</details>';
     h+=tabla('⇄ Arbitrajes','ratios y pases entre dos bonos o acciones, con el cruce real de puntas',ar);
+    try{ h+=alSeguimiento(); }catch(e){ console.warn('alSeguimiento',e); }
   }
   var info=AL_NOENT.filter(function(m){return m.info;}), ne=AL_NOENT.filter(function(m){return !m.info;});
   var item=function(m){ var i=AL_NOENT.indexOf(m); return '<div class="al-ne">'+(m.chat?'<span class="al-chip '+m.chat+'">'+m.chat+'</span> ':'')+(m.f?m.f.split('-').reverse().slice(0,2).join('/')+' '+(m.h||'')+' · ':'')+'“'+esc(m.txt)+'” <a href="#" onclick="alNoEntBorrar('+i+');return false" title="Descartar">✕</a></div>'; };
@@ -7354,7 +7363,7 @@ function alAvisos(){
   AL_ITEMS.forEach(function(a){
     if(!alVigente(a)) return;
     var e=alEval(a); if(e.est!=='ok') return;
-    if(e.vende&&!(arbTenencia(e.vende)>0)) return;
+    if(a.tipo==='venta'&&e.vende&&!(arbTenencia(e.vende)>0)) return;
     out.push({k:'al|'+a.id,txt:'📲 '+alTexto(a)+' · ahora '+(e.ahora||''),al:true});
   });
   return out;
@@ -12023,7 +12032,7 @@ function nvRender(){
   var sh0='<tr class="sec"><td colspan="'+NC+'">'+sg[1]+' <span style="color:var(--text3);font-weight:400">· '+X.length+' activos · <span class="port-sensitive">'+_nvM()+_nvN(X.reduce(function(s,o){return s+(_nvInv(o)||0);},0))+'</span></span></td></tr>';it.push({s:sh0,n:sg[1]});
   X.forEach(function(o){var pc=_nvPtCol(o),ab=!!op[o.t];
    var mk=MARKS[o.t],mki=mk?({sell:'🔴',buy:'🟢',watch:'⭐',note:'📝'})[mk.type]||'🏷':'🏷';
-   var r='<tr class="pick'+(ab?' abierta':'')+(mk&&mk.type!=='note'?' marked-'+mk.type:'')+'" onclick="nvAbrir(\''+o.t+'\')" title="Ver más"><td class="l"><span class="car">'+(ab?'▾':'▸')+'</span>'+(o.rv?'<span class="flg" title="'+(_nvPaisN[o.s]||'')+'">'+(_nvFlag[o.s]||'')+'</span>':'')+'<button class="mark-btn'+(mk?' active':'')+'" data-ticker="'+o.t+'" onclick="event.stopPropagation();openMarkPopover(this.dataset.ticker,this)" title="Marcar: Comprar, Vender, Seguir o nota">'+mki+'</button><b class="nvtk" style="font-family:var(--sans);font-size:.84rem"'+(_focoOn()?' onclick="event.stopPropagation();nvFoco(\''+o.t+'\')" title="Ver todo de '+o.t+'"':'')+'>'+o.t+'</b>'+(mk&&mk.note?'<span class="nvnote" data-tip="'+mk.note.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'">'+mk.note.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>':'')+(o.fl?'<span class="nvf" data-tip="'+o.fl.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" onclick="event.stopPropagation();nvTip(this,true)">F</span>':'')+(o.dh?'<span class="nvf nvd" data-tip="Por tu historial, estimamos un dividendo dentro de 30 días" onclick="event.stopPropagation();nvTip(this,true)">D</span>':'')+((typeof semBadge==='function'&&semBadge(o.t))||(typeof balBadge==='function'?balBadge(o.t):''))+(window.SEN_NUEVAS?((o.rv&&typeof ST_CHIP!=='undefined'&&ST_CHIP[o.t])||''):((o.rv&&typeof comboBadge==='function'?comboBadge(o.t):'')+(typeof tecBadge==='function'?tecBadge(o.t):'')+(o.rv&&typeof rsiBadge==='function'?rsiBadge(o.t,o.rsi):'')+(o.rv&&typeof mmBadge==='function'?mmBadge(o.t):'')+(o.rv&&typeof macdBadge==='function'?macdBadge(o.t):'')+(o.rv&&typeof konBadge==='function'?konBadge(o.t):'')+(o.rv&&typeof divBadge==='function'?divBadge(o.t):'')))+(o.fin?'<span class="nvf nvfin" data-tip="A finish" onclick="event.stopPropagation();nvTip(this,true)">🏁</span>':'')+(o.ph?'<button class="ph-btn" data-tk="'+o.t+'" data-ppc="'+o.ppcU+'" onclick="event.stopPropagation();phAbrir(this.dataset.tk,+this.dataset.ppc)" title="Ver historial de precio" style="background:none;border:none;cursor:pointer;padding:0 0 0 5px;font-size:.74rem;opacity:.8">📈</button>':'')+'</td>'+
+   var r='<tr class="pick'+(ab?' abierta':'')+(mk&&mk.type!=='note'?' marked-'+mk.type:'')+'" onclick="nvAbrir(\''+o.t+'\')" title="Ver más"><td class="l"><span class="car">'+(ab?'▾':'▸')+'</span>'+(o.rv?'<span class="flg" title="'+(_nvPaisN[o.s]||'')+'">'+(_nvFlag[o.s]||'')+'</span>':'')+'<button class="mark-btn'+(mk?' active':'')+'" data-ticker="'+o.t+'" onclick="event.stopPropagation();openMarkPopover(this.dataset.ticker,this)" title="Marcar: Comprar, Vender, Seguir o nota">'+mki+'</button><b class="nvtk" style="font-family:var(--sans);font-size:.84rem"'+(_focoOn()?' onclick="event.stopPropagation();nvFoco(\''+o.t+'\')" title="Ver todo de '+o.t+'"':'')+'>'+o.t+'</b>'+(mk&&mk.note?'<span class="nvnote" data-tip="'+mk.note.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'">'+mk.note.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>':'')+(o.fl?'<span class="nvf" data-tip="'+o.fl.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" onclick="event.stopPropagation();nvTip(this,true)">F</span>':'')+(o.dh?'<span class="nvf nvd" data-tip="Por tu historial, estimamos un dividendo dentro de 30 días" onclick="event.stopPropagation();nvTip(this,true)">D</span>':'')+((typeof semBadge==='function'&&semBadge(o.t))||(typeof balBadge==='function'?balBadge(o.t):''))+(window.SEN_NUEVAS?((o.rv&&typeof ST_CHIP!=='undefined'&&ST_CHIP[o.t])||''):((o.rv&&typeof comboBadge==='function'?comboBadge(o.t):'')+(typeof tecBadge==='function'?tecBadge(o.t):'')+(o.rv&&typeof rsiBadge==='function'?rsiBadge(o.t,o.rsi):'')+(o.rv&&typeof mmBadge==='function'?mmBadge(o.t):'')+(o.rv&&typeof macdBadge==='function'?macdBadge(o.t):'')+(o.rv&&typeof konBadge==='function'?konBadge(o.t):'')+(o.rv&&typeof divBadge==='function'?divBadge(o.t):'')))+(_sinFlujo(o)?'<span class="nvf" style="background:rgba(234,179,8,.15);color:#eab308;border-color:#eab308" data-tip="Este bono u ON no tiene flujo de fondos cargado: no aparece en 📅 Flujos ni tiene TIR. Pasale a Claude la tabla de pagos." onclick="event.stopPropagation();nvTip(this,true)">sin flujo</span>':'')+(o.fin?'<span class="nvf nvfin" data-tip="A finish" onclick="event.stopPropagation();nvTip(this,true)">🏁</span>':'')+(o.ph?'<button class="ph-btn" data-tk="'+o.t+'" data-ppc="'+o.ppcU+'" onclick="event.stopPropagation();phAbrir(this.dataset.tk,+this.dataset.ppc)" title="Ver historial de precio" style="background:none;border:none;cursor:pointer;padding:0 0 0 5px;font-size:.74rem;opacity:.8">📈</button>':'')+'</td>'+
     '<td><span class="dp" style="'+(o.d==null?'color:var(--text3)':'--dc:'+(o.d>=10?'var(--accent)':o.d>=0?'#eab308':'var(--red)'))+'">'+(o.d==null?'—':(Math.round(o.d)>0?'+':Math.round(o.d)<0?'−':'')+Math.abs(Math.round(o.d))+'%')+'</span></td>'+
     '<td class="up">'+upC(o.up)+'</td>'+
     '<td>'+_nvF(o.px,o)+(o.qh||'')+'</td>'+
@@ -12039,7 +12048,7 @@ function nvRender(){
     (function(){var x=_valOn()&&_valOk(o)?_valDe(o.t):null;if(!x)return '';var nf=function(v){return v.toLocaleString('es-AR',{maximumFractionDigits:v<100?2:0});};
      return (x.pe>0?'<div><div class="nvlbl">P/E vs mediana 5 años</div><b>'+x.pe.toFixed(1).replace('.',',')+'</b> '+_valPill(x)+'</div>':'')+(x.pos!=null?'<div><div class="nvlbl">52 semanas (USD)</div><b>'+nf(x.lo)+' – '+nf(x.hi)+'</b> <span style="font-size:.7rem;color:var(--text2)">'+(x.dmax<0?'−':'')+Math.abs(x.dmax).toFixed(1).replace('.',',')+'% del máx.</span></div>':'');})()+
     '<div style="margin-left:auto;align-self:center;display:flex;gap:6px">'+(typeof _bcEs==='function'&&_bcEs(o.t)?'<span class="nvchip" onclick="event.stopPropagation();bcModal(\''+o.t+'\')">📈 TIR CER</span>':(typeof _hdEs==='function'&&_hdEs(o.t)?'<span class="nvchip" onclick="event.stopPropagation();hdModal(\''+o.t+'\')">📈 TIR USD</span>':''))+'<span class="nvchip" onclick="event.stopPropagation();ppcHist(\''+o.t+'\')">🧾 Historia del PPC</span><span class="nvchip" onclick="event.stopPropagation();lsepElegir(\''+o.t+'\',this)" title="Apartar una compra para venderla después sin tocar el promedio">📌 Separar lote</span><span class="nvchip" onclick="event.stopPropagation();nvComprar(\''+o.t+'\')">🛒 Comprar</span><span class="nvchip" onclick="event.stopPropagation();nvVender(\''+o.t+'\')">💸 Vender</span></div>'+
-    '</div>'+(typeof semFilaDet==='function'?semFilaDet(o.t):'')+(window.SEN_NUEVAS?(o.rv?'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0"><b>📡 Señales técnicas</b><span class="nvchip" style="cursor:pointer" onclick="event.stopPropagation();stAbrir(\''+o.t+'\')">📊 Ver panel</span>'+((typeof ST_CHIP!=='undefined'&&ST_CHIP[o.t])||'<span style="color:var(--text3);font-size:.72rem">sin señal validada por el laboratorio</span>')+'</div>':''):(typeof tecFilaDet==='function'?tecFilaDet(o.t):''))+'</td></tr>';
+    '</div>'+(typeof lotesDet==='function'?lotesDet(o):'')+(typeof semFilaDet==='function'?semFilaDet(o.t):'')+(window.SEN_NUEVAS?(o.rv?'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0"><b>📡 Señales técnicas</b><span class="nvchip" style="cursor:pointer" onclick="event.stopPropagation();stAbrir(\''+o.t+'\')">📊 Ver panel</span>'+((typeof ST_CHIP!=='undefined'&&ST_CHIP[o.t])||'<span style="color:var(--text3);font-size:.72rem">sin señal validada por el laboratorio</span>')+'</div>':''):(typeof tecFilaDet==='function'?tecFilaDet(o.t):''))+'</td></tr>';
    it.push({r:r});});});
  var tb=function(arr){return '<div class="nvtw"><table>'+h+arr.join('')+'</tbody></table></div>';},nA=it.filter(function(x){return x.r;}).length;
  var dos=window.innerWidth>=1500&&nA>12,out;try{if(_portBlurred)root.classList.add('port-blurred');}catch(e){}
@@ -14865,7 +14874,7 @@ function _tecSegHTML(){var L=TEC.seg;if(!L)return '';if(!L.length)return '<div c
 // ─── 📌 Lotes separados + venta de un lote puntual (v358) ─────────────────────
 function lotesAbiertos(t){try{getPositions();}catch(e){}return ((_GP_LOTS||{})[t]||[]).filter(function(l){return l.qtyOpen>0.000001;});}
 function vsellLoteSel(t){var s=document.getElementById('vsell-lote');if(!s||!s.value||s.dataset.t!==t)return null;return lotesAbiertos(t).filter(function(l){return String(l.id)===s.value;})[0]||null;}
-function _lsepFmtL(l){return (l.fecha||'').slice(0,5)+' · '+(Math.round(l.qtyOpen*100)/100).toLocaleString('es-AR')+' u · U$S '+l.unitUSDpuro.toFixed(2);}
+function _lsepFmtL(l){var or=(typeof lotOrigen==='function')?lotOrigen(l.id):null;return (l.fecha||'').slice(0,5)+' · '+(Math.round(l.qtyOpen*100)/100).toLocaleString('es-AR')+' u · U$S '+l.unitUSDpuro.toFixed(2)+(or?' · ↩ de '+or.de:'');}
 function vsellLoteUI(t,pre){var q=document.getElementById('vsell-qty');if(!q)return;var g=document.getElementById('vsell-lote-g');
  var L=t?lotesAbiertos(t):[];
  if(L.length<2){if(g)g.remove();return;}
@@ -14934,3 +14943,61 @@ function vPrecioModal(pre){var p=parseFloat(_opVal(pre+'-precio-ars'));if(vMon(p
   var f=_opFecha(pre+'-fecha'),mk=pre==='vbuy'?_mktBonoForzar(t,document.getElementById('vbuy-mkt')):vsellGetLastMercado(t),cm=pre==='vsell'?parseFloat(_opVal('vsell-ccl')):0;
   var tc=vTcU(pre,f);return tc>0?p*tc:p;}
 setTimeout(function(){try{vMonUI();}catch(e){}},1500);
+
+// ─── v381: 🔗 lotes con origen (rotaciones y arbitrajes), alertas vs cartera, seguimiento del asesor, "sin flujo" ───
+function _sinFlujo(o){try{if(!o||(o.s!=='bonos'&&o.s!=='on'))return false;if(typeof flujoDe==='function'&&flujoDe(o.t))return false;if(typeof BONCER_ZC!=='undefined'&&BONCER_ZC[o.t])return false;return true;}catch(e){return false;}}
+var _LOR={k:'',m:{}};
+function lotOrigenes(){
+  var k=(movimientos||[]).length+'|'+((movimientos[movimientos.length-1]||{}).id||'');if(_LOR.k===k)return _LOR.m;
+  try{getPositions();}catch(e){}
+  var RF=function(t){var s=getSector(t);return s==='bonos'||s==='on';};
+  var M=(movimientos||[]).filter(function(m){return m&&(m.tipo==='compra'||m.tipo==='venta')&&!m.divAcc&&(typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA);}).slice().sort(function(a,b){return (+a.id||0)-(+b.id||0);});
+  var res={};
+  M.forEach(function(m){
+    if(m.tipo!=='compra'||!RF(m.ticker))return;
+    var best=null,bd=1e15;
+    M.forEach(function(v){if(v.tipo!=='venta'||v.fecha!==m.fecha||v.ticker===m.ticker||!RF(v.ticker))return;var d=Math.abs((+v.id||0)-(+m.id||0));if(d<15*60000&&d<bd){bd=d;best=v;}});
+    if(!best||!(best.costBasisUSD>0))return;
+    var vs=best.costBasisUSD+(best.gananciaUSD||0),f=vs>0?best.costBasisUSD/vs:1;
+    var lim=(+best.id||0)-20*864e5,w=0,sf=0;
+    M.forEach(function(c){if(c.tipo!=='compra'||c.ticker!==best.ticker||!(+c.id<+best.id)||+c.id<lim)return;var o=res[c.id];if(!o)return;w+=c.qty;sf+=c.qty*o.f;});
+    if(w>0)f*=sf/w;
+    res[m.id]={de:best.ticker,f:f,venta:best.fecha};
+  });
+  _LOR={k:k,m:res};return res;
+}
+function lotOrigen(id){try{return lotOrigenes()[id]||null;}catch(e){return null;}}
+function _lotPxU(o){if(!o||o.px==null)return null;var bono=(o.s==='bonos'||o.s==='on'),u=bono?o.px/100:o.px;return o.usdD?u:(o.tc>0?u/o.tc:null);}
+function lotesDet(o){try{
+  var L=lotesAbiertos(o.t);if(!L.length)return '';
+  var OR=lotOrigenes(),hay=L.some(function(l){return OR[l.id];});if(L.length<2&&!hay)return '';
+  var pu=_lotPxU(o),pc=function(x){return x==null||!isFinite(x)?'<span style="color:var(--text3)">—</span>':'<b style="color:'+(x>=0?'var(--accent)':'var(--red)')+'">'+(x>=0?'+':'−')+Math.abs(x).toFixed(1).replace('.',',')+'%</b>';};
+  var rows=L.slice().sort(function(a,b){return (+b.id||0)-(+a.id||0);}).map(function(l){var or=OR[l.id],p=pu&&l.unitUSDpuro>0?(pu/l.unitUSDpuro-1)*100:null,pe=or&&pu&&l.unitUSDpuro>0?(pu/(l.unitUSDpuro*or.f)-1)*100:null;
+    return '<tr><td>'+(l.fecha||'')+'</td><td style="text-align:right;padding:0 8px">'+(Math.round(l.qtyOpen*100)/100).toLocaleString('es-AR')+'</td><td style="text-align:right;padding:0 8px">'+pc(p)+'</td><td style="padding:0 8px">'+(or?'<span title="Esta compra se hizo con la plata de una venta de '+or.de+' el mismo día (rotación o arbitraje)">↩ de '+or.de+'</span>':'<span style="color:var(--text3)">compra nueva</span>')+'</td><td style="text-align:right">'+(or?pc(pe):'<span style="color:var(--text3)">igual</span>')+'</td></tr>';}).join('');
+  return '<div style="margin:6px 0 4px"><div class="nvlbl" style="margin-bottom:3px">🔗 Compras abiertas <span style="color:var(--text3)">(% en USD; "encadenado" suma el resultado del activo que vendiste para comprarla)</span></div><table style="font-size:.72rem;font-family:var(--mono);border-collapse:collapse"><tr style="color:var(--text3)"><td>Compra</td><td style="text-align:right;padding:0 8px">Cant.</td><td style="text-align:right;padding:0 8px">% lote</td><td style="padding:0 8px">Origen</td><td style="text-align:right">% encadenado</td></tr>'+rows+'</table></div>';
+}catch(e){return '';}}
+function _alRes(t){try{var o=(NV_ROWS||[]).filter(function(r){return r.t===t;})[0];if(!o||o.d==null)return '';return ' <span style="color:'+(o.d>=0?'var(--accent)':'var(--red)')+'">('+(o.d>=0?'+':'−')+Math.abs(Math.round(o.d))+'%)</span>';}catch(e){return '';}}
+// 📊 cómo le fue a cada recomendación del asesor: precio cuando llegó contra el de hoy
+function alSeguimiento(){
+  var f=function(n){return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:2});};
+  var L=AL_ITEMS.filter(function(a){return a.tipo==='compra'||a.tipo==='venta';}).map(function(a){
+    var p0=a.px0>0?a.px0:(a.px>0?a.px:null),pz=ARB_PUNTAS[String(a.t).toUpperCase()]||{},hoy=a.tipo==='compra'?(pz.bid||pz.c):(pz.ask||pz.c);
+    if(!(p0>0)||!(hoy>0))return null;var r=(hoy/p0-1)*100;return {a:a,p0:p0,hoy:hoy,r:r,acierto:a.tipo==='compra'?r:-r};}).filter(Boolean);
+  if(!L.length)return '';
+  var prom=L.reduce(function(s,x){return s+x.acierto;},0)/L.length,bien=L.filter(function(x){return x.acierto>0;}).length;
+  var pc=function(x){return '<span style="color:'+(x>=0?'var(--accent)':'var(--red)')+'">'+(x>=0?'+':'−')+Math.abs(x).toFixed(1).replace('.',',')+'%</span>';};
+  return '<details class="al-info"><summary>📊 Cómo le fue a las recomendaciones ('+L.length+') <span class="arb-scan-sub" style="display:inline">'+bien+' de '+L.length+' a favor · promedio '+pc(prom)+'</span></summary><div class="arb-scan-wrap"><table class="arb-scan al-tab"><thead><tr><th>Fecha</th><th>Recomendación</th><th>Precio al llegar</th><th>Hoy</th><th>Resultado</th></tr></thead><tbody>'+
+    L.sort(function(x,y){return alOrden(x.a)<alOrden(y.a)?1:-1;}).map(function(x){return '<tr><td>'+x.a.f.split('-').reverse().slice(0,2).join('/')+'</td><td>'+(x.a.chat?'<span class="al-chip '+x.a.chat+'">'+x.a.chat+'</span> ':'')+alTexto(x.a)+'</td><td>'+f(x.p0)+(x.a.px0>0?'':' <span class="arb-scan-sub" style="display:inline">(umbral)</span>')+'</td><td>'+f(x.hoy)+'</td><td>'+pc(x.acierto)+'</td></tr>';}).join('')+
+    '</tbody></table></div><div class="arb-scan-msg">Compras: cuánto subió desde que llegó la alerta (precio comprador de hoy). Ventas: cuánto bajó (a favor si bajó). Las alertas a mercado se miden desde v381, con el precio del momento en que llegan; las anteriores usan el precio que decía la alerta.</div></details>';
+}
+// 🗓️ cobros por mes (próximos 12 meses), arriba de la tabla de 📅 Flujos
+function flujosPorMes(cal){
+  var hoy=new Date(),M=[];for(var i=0;i<12;i++){var d=new Date(hoy.getFullYear(),hoy.getMonth()+i,1);M.push({k:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),n:d.toLocaleDateString('es-AR',{month:'short'}).replace('.','')+(d.getMonth()===0||i===0?' '+String(d.getFullYear()).slice(2):''),ARS:0,USD:0});}
+  (cal.items||[]).forEach(function(it){var m=M.filter(function(x){return it.fecha.slice(0,7)===x.k;})[0];if(m)m[it.moneda]=(m[it.moneda]||0)+it.total;});
+  var k=function(v){return v>=1e6?(v/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M':v>=1e3?Math.round(v/1e3).toLocaleString('es-AR')+' k':Math.round(v).toLocaleString('es-AR');};
+  var mx={ARS:Math.max.apply(null,M.map(function(m){return m.ARS;}))||1,USD:Math.max.apply(null,M.map(function(m){return m.USD;}))||1};
+  return '<div class="card" style="flex-basis:100%;padding:.7rem 1rem"><div style="color:var(--text3);font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Cobros por mes · próximos 12 meses <span style="text-transform:none">(TZX, duales y dólar linked: estimados con el valor de hoy)</span></div>'+
+    '<div style="display:grid;grid-template-columns:repeat(12,minmax(54px,1fr));gap:6px;overflow-x:auto">'+M.map(function(m){
+      var bar=function(mon,col){var v=m[mon];return '<div style="height:28px;display:flex;align-items:flex-end"><span style="display:block;width:100%;height:'+(v>0?Math.max(6,v/mx[mon]*28):0)+'px;background:'+col+';border-radius:3px 3px 0 0;opacity:.85"></span></div>';};
+      return '<div style="text-align:center;font-family:var(--mono);font-size:.64rem"><div style="display:grid;grid-template-columns:1fr 1fr;gap:2px">'+bar('USD','#38bdf8')+bar('ARS','#a78bfa')+'</div><div style="color:var(--text2);margin-top:3px">'+m.n+'</div><div style="color:#38bdf8">'+(m.USD>0?'US$ '+k(m.USD):'—')+'</div><div style="color:#a78bfa">'+(m.ARS>0?'$ '+k(m.ARS):'—')+'</div></div>';}).join('')+'</div></div>';
+}
