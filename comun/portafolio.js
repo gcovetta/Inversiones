@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=383, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=384, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v384 | 2026-12-17 | 📲 Alertas: el cuadro toma el ancho que necesitan las tablas (antes los mensajes largos lo estiraban a todo el ancho) y los % de la columna Tenés van sin decimales.',
   'v383 | 2026-12-17 | 📲 Alertas más compactas (filas más bajas, letra más chica, el detalle de la punta pasa al tooltip). Columna Tenés: en compras muestra qué % de la cartera representa lo que tenés; en ventas, pases y ratios, la cantidad y la ganancia en dólares.',
   'v382 | 2026-12-17 | Arbitraje: 📲 Alertas pasa arriba de todo. Los pares de la calculadora en los que no tenés ninguno de los dos bonos quedan plegados (▸ para abrirlos); los que tenés quedan abiertos. Arreglo: un navegador sin pares guardados (o recién limpiado) mostraba 4 pares de ejemplo y al completar las puntas los subía a Supabase pisando los tuyos; ya no hay pares de ejemplo, no se sube nada hasta haber leído la nube y se guarda una copia de los pares locales antes de reemplazarlos. Se recuperó AO28/AO29 del backup del 17/12.',
   'v381 | 2026-12-17 | 🔗 Al abrir la fila de un bono, "Compras abiertas" muestra cada compra con su %, y si vino de una rotación o arbitraje (venta de otro bono en los mismos minutos), "↩ de AO28" y el % encadenado con el resultado del bono que vendiste. 📲 Alertas: las ventas de activos que no tenés no avisan (quedan plegadas aparte; los arbitrajes sí siguen), en compras se ve cuánto tenés y con qué resultado, y nuevo 📊 Cómo le fue a las recomendaciones. 📅 Flujos: cobros por mes de los próximos 12 meses en $ y US$. Chip "sin flujo" en los bonos y ON sin flujo de fondos cargado.',
@@ -7294,8 +7295,8 @@ function alValor(id,campo,v){ var n=alNum(v,campo==='val'); if(!isFinite(n)) ret
 // Tenés: en compras el % de la cartera; en ventas la cantidad y la ganancia en USD (v383)
 function _alTenRow(t){ try{ return (NV_ROWS||[]).filter(function(r){return r.t===t;})[0]||null; }catch(e){ return null; } }
 function _alTenPct(t){ try{ var o=_alTenRow(t); if(!o||!(o.usd>0)) return null; var tot=(NV_ROWS||[]).reduce(function(a,r){return a+(r.usd>0?r.usd:0);},0); return tot>0?o.usd/tot*100:null; }catch(e){ return null; } }
-function _alTenCompra(t){ var q=arbTenencia(t); if(!(q>0)) return '<span class="arb-scan-sub">no tenés</span>'; var pc=_alTenPct(t); return '<span title="'+Math.round(q).toLocaleString('es-AR')+' '+t+'">'+(pc!=null?pc.toLocaleString('es-AR',{maximumFractionDigits:pc<1?2:1})+'% de la cartera':Math.round(q).toLocaleString('es-AR')+' '+t)+'</span>'; }
-function _alTenVenta(t){ var q=arbTenencia(t); if(!(q>0)) return '<span class="arb-scan-sub">sin '+t+'</span>'; var o=_alTenRow(t), d=o&&o.d!=null&&isFinite(o.d)?o.d:null; return Math.round(q).toLocaleString('es-AR')+' '+t+(d!=null?' <span style="color:'+(d>=0?'var(--accent)':'var(--red)')+'" title="Ganancia en USD">'+(d>=0?'+':'−')+Math.abs(d).toFixed(1).replace('.',',')+'% US$</span>':''); }
+function _alTenCompra(t){ var q=arbTenencia(t); if(!(q>0)) return '<span class="arb-scan-sub">no tenés</span>'; var pc=_alTenPct(t); return '<span title="'+Math.round(q).toLocaleString('es-AR')+' '+t+'">'+(pc!=null?(pc<0.5?'&lt;1':Math.round(pc))+'% de la cartera':Math.round(q).toLocaleString('es-AR')+' '+t)+'</span>'; }
+function _alTenVenta(t){ var q=arbTenencia(t); if(!(q>0)) return '<span class="arb-scan-sub">sin '+t+'</span>'; var o=_alTenRow(t), d=o&&o.d!=null&&isFinite(o.d)?o.d:null; return Math.round(q).toLocaleString('es-AR')+' '+t+(d!=null?' <span style="color:'+(d>=0?'var(--accent)':'var(--red)')+'" title="Ganancia en USD">'+(Math.round(d)>=0?'+':'−')+Math.abs(Math.round(d))+'% US$</span>':''); }
 function alPintar(){
   var el=document.getElementById('al-body'); if(!el) return;
   var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
