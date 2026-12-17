@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=385, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=386, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v386 | 2026-12-17 | Panel de cotizaciones más angosto: la Brecha CCL/MEP va dentro del cuadro del MEP y los cuadros tienen menos margen, así todo entra en la primera línea. Nueva ON PLC7O (Pluspetrol Cl.7, USD cable 7,55%, ley NY, vence 30/09/2037) con su flujo de cupones y amortización en las 5 carteras.',
   'v385 | 2026-12-17 | Panel de cotizaciones: nueva "Brecha" CCL/MEP en % ((CCL ÷ MEP − 1) × 100), al lado del MEP. Se actualiza sola con cada refresco de cotizaciones y además cada 5 minutos con la página abierta.',
   'v384 | 2026-12-17 | 📲 Alertas: el cuadro toma el ancho que necesitan las tablas (antes los mensajes largos lo estiraban a todo el ancho) y los % de la columna Tenés van sin decimales.',
   'v383 | 2026-12-17 | 📲 Alertas más compactas (filas más bajas, letra más chica, el detalle de la punta pasa al tooltip). Columna Tenés: en compras muestra qué % de la cartera representa lo que tenés; en ventas, pases y ratios, la cantidad y la ganancia en dólares.',
@@ -727,7 +728,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
   'BC37D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','AL30':'bonos','AL30D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
-  'CLSIO':'on','CICAO':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
+  'CLSIO':'on','CICAO':'on','PLC7O':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
   'JD':'china',
@@ -801,7 +802,7 @@ function flujoBase(t){if(FLUJOS_BONOS[t])return t;var b=FLUJOS_ALIAS[t]||(isBono
 function flujoDe(t){var b=flujoBase(t);return b?FLUJOS_BONOS[b]:null;}
 // Bonos que pagan en dólar cable (CCL): ley Nueva York (Provincia de Buenos Aires 2037 y Globales). Su precio en pesos
 // se pasa a dólares con el CCL (no con el MEP), así la TIR incluye la brecha CCL/MEP que cobrás en cada pago.
-var BONOS_CABLE=new Set(['BC37D','BB37D','NDG34','CO35','VSCXO','GD29','GD30','GD35','GD38','GD41','GD46']);
+var BONOS_CABLE=new Set(['PLC7O','BC37D','BB37D','NDG34','CO35','VSCXO','GD29','GD30','GD35','GD38','GD41','GD46']);
 function esBonoCable(t){var b=(typeof flujoBase==='function'&&flujoBase(t))||t;return BONOS_CABLE.has(t)||BONOS_CABLE.has(b);}
 function calcularTIRReal(ticker){
   var tabla=flujoDe(ticker);
@@ -7604,15 +7605,15 @@ function tbBrecha(){
   var mep=document.getElementById('tb-mep'); if(!mep) return;
   var el=document.getElementById('tb-brecha');
   if(!el){
-    var it=mep.closest('.topbar-item'); if(!it||!it.parentNode) return;
-    var d=document.createElement('div'); d.className='topbar-item'; d.id='tb-brecha-wrap';
-    d.innerHTML='<span class="topbar-label">Brecha</span><span class="topbar-val" id="tb-brecha">—</span><span class="topbar-sub">CCL/MEP</span>';
-    it.parentNode.insertBefore(d,it.nextSibling); el=document.getElementById('tb-brecha');
+    var it=mep.closest('.topbar-item'); if(!it) return;
+    var d=document.createElement('span'); d.className='topbar-sub'; d.id='tb-brecha-wrap'; d.style.marginLeft='.25rem';
+    d.innerHTML='· brecha <b id="tb-brecha" style="color:var(--text);font-weight:700">—</b>';
+    it.appendChild(d); el=document.getElementById('tb-brecha');
   }
   if(!(CCL_HOY>0)||!(MEP_HOY>0)){ el.textContent='—'; return; }
   var b=(CCL_HOY/MEP_HOY-1)*100;
   el.textContent=(b>=0?'':'−')+Math.abs(b).toFixed(2).replace('.',',')+'%';
-  el.title='CCL $'+Math.round(CCL_HOY).toLocaleString('es-AR')+' ÷ MEP $'+Math.round(MEP_HOY).toLocaleString('es-AR')+' − 1 · actualizado '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+  el.parentNode.title='Brecha CCL/MEP: CCL $'+Math.round(CCL_HOY).toLocaleString('es-AR')+' ÷ MEP $'+Math.round(MEP_HOY).toLocaleString('es-AR')+' − 1 · actualizado '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
 }
 var _tbBrechaT=null;
 function tbBrechaAuto(){ if(_tbBrechaT) return; _tbBrechaT=setInterval(function(){ if(document.visibilityState==='visible'){ try{ fetchTopbarRates(); }catch(e){} } },5*60000); }
