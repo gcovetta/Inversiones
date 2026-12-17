@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=378, APP_VERSION_FECHA='11/12/2026';
+var APP_VERSION=379, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v379 | 2026-12-17 | Alertas de WhatsApp: se leen "CROX Cerrando posición" (venta total a mercado) aunque el ticker no esté en el panel de precios; "Byma y ecog vendo 50% de mi tenencia" (venta del 50% de cada uno); "TMUS pueden iniciar posición" (compra a mercado) y precios con signo ("AO28 compré a $138430"). Antes esos mensajes se descartaban o quedaban sin entender.',
   'v378 | 2026-12-11 | Flujos de TZV27 (dólar linked cero cupón, 30/06/2027), TXMD8 (dual TAMAR/CER, 15/12/2028) y TXMD9 (dual TAMAR/CER, 14/12/2029): un solo pago al vencimiento, estimado con los valores del 11/12/2026.',
   'v377 | 2026-12-11 | Flujo de fondos del AL30 (Bonar 2030, USD MEP), por 100 VN originales; también vale para AL30D.',
   'v376 | 2026-12-11 | Flujo de fondos del GD35 (Global 2035, USD cable), por 100 VN, con renta y amortización separadas.',
@@ -7053,6 +7054,8 @@ function _alTk(w){ w=String(w||'').replace('*',''); var t=w.toUpperCase(); retur
 // Devuelve {items:[…], ignorar, info, correccion}
 function alInterpretarTodas(msg){
   var t=msg.txt, L=t.toLowerCase(), T=alTickers(t), res={items:[],ignorar:false,info:false,correccion:null};
+  // Ticker que no está en el panel de precios (CROX, QUBT…): si el mensaje arranca con una palabra en MAYÚSCULAS, es el ticker
+  if(!T.length){ var mt0=t.match(/^[\s🚨👉🏻*]*([A-Z]{2,5}\d{0,2})\b/); if(mt0&&!AL_STOP.test(mt0[1])) T=[mt0[1]]; }
   var base=function(k){ return {id:alHash(msg.f+msg.h+t+(k?'|'+k:'')),f:msg.f,h:msg.h,txt:t}; };
   if(t.trim().length<4||/zoom\.us|zoom meeting|est[aá] escribiendo|quit[oó] a|a[nñ]adi[oó] a|se uni[oó]|cambi[oó] (el|la) (nombre|descripci|foto)|elimin[oó] este mensaje/i.test(t)){ res.ignorar=true; return res; }
   var mc=L.match(/\b([a-z]{2,5}\d{0,2}[a-z]{0,2})\s+error\s+de\s+tip\w*,?\s*no\s+([a-z]{2,5}\d{0,2}[a-z]{0,2})/);
@@ -7067,7 +7070,7 @@ function alInterpretarTodas(msg){
   // Compras a precio (puede haber varias en un mensaje)
   if(/compr|pag|llev|precio|opci[oó]n|hasta/.test(L)){
     var vistos={}, add=function(tk,p){ if(!tk||vistos[tk]||!(p>0)) return; vistos[tk]=1; res.items.push(Object.assign(base('c'+tk),{tipo:'compra',t:tk,px:p})); };
-    var R1=/\*?\b([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\b[^\n.%]{0,60}?(?:hasta|no\s+pagar\s+(?:m[aá]s|arriba)\s+de|\ba)\s+(\d[\d.,]*)(?![\d.,]*\s*%)/gi, m;
+    var R1=/\*?\b([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\b[^\n.%]{0,60}?(?:hasta|no\s+pagar\s+(?:m[aá]s|arriba)\s+de|\ba)\s+(?:\$\s*|u\$?s\s*|usd\s*)?(\d[\d.,]*)(?![\d.,]*\s*%)/gi, m;
     while((m=R1.exec(t))) add(_alTk(m[1]),alNum(m[2]));
     var R2=/\*?\b([A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2})\s+(\d[\d.,]*)\b(?![\d.,]*\s*%)/g;
     while((m=R2.exec(t))) add(_alTk(m[1]),alNum(m[2]));
@@ -7084,10 +7087,15 @@ function alInterpretarTodas(msg){
   }
   if(res.items.length) return res;
   if(una){ res.items.push(una); return res; }
-  // Sin precio, un solo activo: a mercado
+  // Sin precio: a mercado. Ventas: "vendo 50% de mi tenencia", "cerrando posición" (puede ser más de un activo: "Byma y ecog vendo 50%")
+  var VEN=/vend[ií]|vender|vendan|\bvendo\b|vendemos|tom[eé]\s+ganancia|\bsalir\b|salgan|cerr(?:ando|ar|amos|é|e)\s+(?:la\s+)?posici|cierro\s+(?:la\s+)?posici|desarm/;
+  if(T.length&&VEN.test(L)&&!/compr|pas(?:ar|en|arse)\s+a/.test(L)){
+    var cierre=/cerr|cierro|desarm/.test(L);
+    T.forEach(function(tk){ res.items.push(Object.assign(base('v'+tk),{tipo:'venta',t:tk,px:null,mercado:true,pct:cierre?100:pct})); });
+    return res;
+  }
   if(T.length===1){
-    if(/vend[ií]|vender|vendan|tom[eé]\s+ganancia|salir|salgan/.test(L)){ res.items.push(Object.assign(base('v'),{tipo:'venta',t:T[0],px:null,mercado:true,pct:pct})); return res; }
-    if(/sum|llev|compr|entr|agreg/.test(L)){ res.items.push(Object.assign(base('c'),{tipo:'compra',t:T[0],px:null,mercado:true})); return res; }
+    if(/sum|llev|compr|entr|agreg|inici(?:ar|o|amos|en)\s+(?:una\s+)?posici|arm(?:ar|en)\s+posici/.test(L)){ res.items.push(Object.assign(base('c'),{tipo:'compra',t:T[0],px:null,mercado:true})); return res; }
   }
   res.info=/corte\s+de\s+cup|cortes?\s+de\s+dividend|aviso\s+corte|pago:|fecha\s+de\s+pago|perfil\s+(conservador|moderado|agresivo)|la idea es volver/i.test(t)||(T.length>=2&&/\d+\s*%/.test(t));
   return res;
@@ -7105,7 +7113,7 @@ function alCorregir(c,fIso){
 // Una entrada de mensaje → alertas (con reemplazos), correcciones o avisos. Devuelve cuántas alertas sumó.
 function alProcesar(m,chat,via,leidas){
   var r=alInterpretarTodas(m);
-  if(r.ignorar||(!/\d/.test(m.txt)&&!alTickers(m.txt).length)) return 0;
+  if(r.ignorar||(!r.items.length&&!/\d/.test(m.txt)&&!alTickers(m.txt).length)) return 0;
   if(r.correccion){ alCorregir(r.correccion,m.f); return 0; }
   if(!r.items.length){ alNoEnt(m,r.info); return 0; }
   r.items.forEach(function(a){ if(chat) a.chat=chat; if(via) a.via=via; leidas.push(a); });
