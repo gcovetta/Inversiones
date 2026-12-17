@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=382, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=383, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v383 | 2026-12-17 | 📲 Alertas más compactas (filas más bajas, letra más chica, el detalle de la punta pasa al tooltip). Columna Tenés: en compras muestra qué % de la cartera representa lo que tenés; en ventas, pases y ratios, la cantidad y la ganancia en dólares.',
   'v382 | 2026-12-17 | Arbitraje: 📲 Alertas pasa arriba de todo. Los pares de la calculadora en los que no tenés ninguno de los dos bonos quedan plegados (▸ para abrirlos); los que tenés quedan abiertos. Arreglo: un navegador sin pares guardados (o recién limpiado) mostraba 4 pares de ejemplo y al completar las puntas los subía a Supabase pisando los tuyos; ya no hay pares de ejemplo, no se sube nada hasta haber leído la nube y se guarda una copia de los pares locales antes de reemplazarlos. Se recuperó AO28/AO29 del backup del 17/12.',
   'v381 | 2026-12-17 | 🔗 Al abrir la fila de un bono, "Compras abiertas" muestra cada compra con su %, y si vino de una rotación o arbitraje (venta de otro bono en los mismos minutos), "↩ de AO28" y el % encadenado con el resultado del bono que vendiste. 📲 Alertas: las ventas de activos que no tenés no avisan (quedan plegadas aparte; los arbitrajes sí siguen), en compras se ve cuánto tenés y con qué resultado, y nuevo 📊 Cómo le fue a las recomendaciones. 📅 Flujos: cobros por mes de los próximos 12 meses en $ y US$. Chip "sin flujo" en los bonos y ON sin flujo de fondos cargado.',
   'v380 | 2026-12-17 | Alertas: se ignoran los caracteres invisibles que agrega WhatsApp al principio del mensaje (antes "CROX Cerrando posición" no se leía por eso).',
@@ -7290,6 +7291,11 @@ function alVigente(a){ var d=(Date.now()-Date.parse(a.f+'T12:00:00'))/86400000; 
 function alBorrar(id){ AL_ITEMS=AL_ITEMS.filter(function(a){return a.id!==id;}); alGuardar(); alPintar(); }
 function alPausa(id){ AL_ITEMS.forEach(function(a){ if(a.id===id) a.pausa=!a.pausa; }); alGuardar(); alPintar(); }
 function alValor(id,campo,v){ var n=alNum(v,campo==='val'); if(!isFinite(n)) return; AL_ITEMS.forEach(function(a){ if(a.id===id) a[campo]=n; }); alGuardar(); alPintar(); }
+// Tenés: en compras el % de la cartera; en ventas la cantidad y la ganancia en USD (v383)
+function _alTenRow(t){ try{ return (NV_ROWS||[]).filter(function(r){return r.t===t;})[0]||null; }catch(e){ return null; } }
+function _alTenPct(t){ try{ var o=_alTenRow(t); if(!o||!(o.usd>0)) return null; var tot=(NV_ROWS||[]).reduce(function(a,r){return a+(r.usd>0?r.usd:0);},0); return tot>0?o.usd/tot*100:null; }catch(e){ return null; } }
+function _alTenCompra(t){ var q=arbTenencia(t); if(!(q>0)) return '<span class="arb-scan-sub">no tenés</span>'; var pc=_alTenPct(t); return '<span title="'+Math.round(q).toLocaleString('es-AR')+' '+t+'">'+(pc!=null?pc.toLocaleString('es-AR',{maximumFractionDigits:pc<1?2:1})+'% de la cartera':Math.round(q).toLocaleString('es-AR')+' '+t)+'</span>'; }
+function _alTenVenta(t){ var q=arbTenencia(t); if(!(q>0)) return '<span class="arb-scan-sub">sin '+t+'</span>'; var o=_alTenRow(t), d=o&&o.d!=null&&isFinite(o.d)?o.d:null; return Math.round(q).toLocaleString('es-AR')+' '+t+(d!=null?' <span style="color:'+(d>=0?'var(--accent)':'var(--red)')+'" title="Ganancia en USD">'+(d>=0?'+':'−')+Math.abs(d).toFixed(1).replace('.',',')+'% US$</span>':''); }
 function alPintar(){
   var el=document.getElementById('al-body'); if(!el) return;
   var f=function(n,d){ return n==null||!isFinite(n)?'—':n.toLocaleString('es-AR',{maximumFractionDigits:d==null?2:d}); };
@@ -7303,8 +7309,8 @@ function alPintar(){
     return '<tr class="'+(e.est==='ok'&&vig?'ok':'')+(vig?'':' viejo')+'" title="'+esc(a.txt)+'">'+
       '<td>'+est+'</td><td class="al-txt">'+(a.chat?'<span class="al-chip '+a.chat+'">'+a.chat+'</span> ':'')+esc(alTexto(a))+(a.via==='wa'?' <span class="arb-scan-sub" style="display:inline">· WhatsApp</span>':'')+'</td>'+
       '<td>'+(a.mercado?'<span class="arb-scan-sub">—</span>':'<input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal">')+'</td>'+
-      '<td>'+(e.ahora||'—')+(e.det?'<span class="arb-scan-sub">'+e.det+'</span>':'')+'</td>'+
-      '<td>'+(e.vende?(ten>0?Math.round(ten).toLocaleString('es-AR')+' '+e.vende+_alRes(e.vende):'<span class="arb-scan-sub">sin '+e.vende+'</span>'):(a.tipo==='compra'?(function(){var tc=arbTenencia(a.t);return tc>0?Math.round(tc).toLocaleString('es-AR')+' '+a.t+_alRes(a.t):'<span class="arb-scan-sub">no tenés</span>';})():'—'))+'</td>'+
+      '<td'+(e.det?' title="'+esc(String(e.det).replace(/<[^>]+>/g,''))+'"':'')+'>'+(e.ahora||'—')+'</td>'+
+      '<td>'+(a.tipo==='compra'?_alTenCompra(a.t):e.vende?_alTenVenta(e.vende):a.tipo==='venta'?_alTenVenta(a.t):'—')+'</td>'+
       '<td>'+a.f.split('-').reverse().slice(0,2).join('/')+(a.h?' '+a.h:'')+(vig?'':'<span class="arb-scan-sub">'+(a.pausa?'en pausa':'vieja: no avisa')+'</span>')+(a.reemplaza?'<span class="arb-scan-sub" title="'+esc(a.reemplaza.txt)+'">reemplaza a la del '+a.reemplaza.f.split('-').reverse().slice(0,2).join('/')+'</span>':'')+'</td>'+
       '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="alPausa(\''+a.id+'\')" title="'+(a.pausa?'Volver a avisar':'No avisar')+'">'+(a.pausa?'▶':'⏸')+'</button> <button class="btn btn-sm" onclick="alBorrar(\''+a.id+'\')" title="Borrar la alerta">✕</button></td></tr>';
   };
