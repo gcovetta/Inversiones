@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=392, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=393, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v393 | 2026-12-17 | 📲 Alertas a mercado: se guarda el precio del mercado cuando llega la alerta (punta vendedora para comprar, compradora para vender) y se muestra en la columna Umbral con la aclaración "a mercado". Si al llegar todavía no había puntas, se completa apenas se cargan (solo el mismo día). En Ahora se ve cuánto se movió desde ese precio.',
   'v392 | 2026-12-17 | 📏 Regla: en el cartel del gráfico el tiempo va compacto (2S 1D, 5D); abajo sigue en palabras.',
   'v391 | 2026-12-17 | 📈 Historial de precio: el último punto es el precio de hoy en vivo (el mismo que usa el portafolio), no solo el cierre de ayer. Antes AVGO aparecía debajo del PPC en el gráfico y +3% en el portafolio porque hoy subió 4%.',
   'v390 | 2026-12-17 | 📏 Regla del historial de precio: además del %, el cartel del gráfico muestra el tiempo entre los dos puntos (días, o semanas y días si pasaron 7 o más).',
@@ -7316,14 +7317,17 @@ function alPintar(){
   var esc=function(x){ return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); };
   alOrdenar();
   var L=AL_ITEMS.map(function(a){ return {a:a,e:alEval(a)}; });
+  var _pxFill=false;
+  AL_ITEMS.forEach(function(a){ try{ if(a.mercado&&!(a.px0>0)&&(a.tipo==='compra'||a.tipo==='venta')&&(Date.now()-Date.parse(a.f+'T12:00:00'))/86400000<1.5){ var pz=ARB_PUNTAS[String(a.t).toUpperCase()]||{}, v0=a.tipo==='compra'?(pz.ask||pz.c):(pz.bid||pz.c); if(v0>0){ a.px0=v0; _pxFill=true; } } }catch(e){} });
+  if(_pxFill){ try{ alGuardar(); }catch(e){} }
   var fila=function(o){
     var a=o.a,e=o.e,vig=alVigente(a), campo=a.tipo==='ratio'?'val':a.tipo==='pase'?'pc':'px', val=a[campo];
     var ten=e.vende?arbTenencia(e.vende):0;
     var est=e.est==='ok'?'<span class="arb-estado ok">'+(a.mercado?'✓ Para hacer':'✓ Se cumple')+'</span>':e.est==='no'?'<span class="al-falta">falta '+f(e.dist)+'%</span>':e.est==='info'?'<span class="arb-scan-sub">a mercado</span>':'<span class="arb-scan-sub">sin punta</span>';
     return '<tr class="'+(e.est==='ok'&&vig?'ok':'')+(vig?'':' viejo')+'" title="'+esc(a.txt)+'">'+
       '<td>'+est+'</td><td class="al-txt">'+(a.chat?'<span class="al-chip '+a.chat+'">'+a.chat+'</span> ':'')+esc(alTexto(a))+(a.via==='wa'?' <span class="arb-scan-sub" style="display:inline">· WhatsApp</span>':'')+'</td>'+
-      '<td>'+(a.mercado?'<span class="arb-scan-sub">—</span>':'<input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal">')+'</td>'+
-      '<td'+(e.det?' title="'+esc(String(e.det).replace(/<[^>]+>/g,''))+'"':'')+'>'+(e.ahora||'—')+'</td>'+
+      '<td>'+(a.mercado?(a.px0>0?'<span title="Precio del mercado cuando llegó la alerta">'+f(a.px0)+'</span> <span class="arb-scan-sub" style="display:inline">a mercado</span>':'<span class="arb-scan-sub">a mercado</span>'):'<input class="arb-input al-val" value="'+f(val,4)+'" onchange="alValor(\''+a.id+'\',\''+campo+'\',this.value)" title="Corregí el valor si lo leí mal">')+'</td>'+
+      '<td'+(e.det?' title="'+esc(String(e.det).replace(/<[^>]+>/g,''))+'"':'')+'>'+(e.ahora||'—')+(function(){ if(!(a.mercado&&a.px0>0))return ''; var pz=ARB_PUNTAS[String(a.t||'').toUpperCase()]||{}, h=a.tipo==='compra'?(pz.ask||pz.c):(pz.bid||pz.c); if(!(h>0))return ''; var d=(h/a.px0-1)*100; return ' <span style="font-size:.62rem;color:'+(Math.abs(d)<0.05?'var(--text3)':d>0?'var(--accent)':'var(--red)')+'" title="Desde el precio de cuando llegó la alerta">'+(d>=0?'+':'−')+Math.abs(d).toFixed(1).replace('.',',')+'%</span>'; })()+'</td>'+
       '<td>'+(a.tipo==='compra'?_alTenCompra(a.t):e.vende?_alTenVenta(e.vende):a.tipo==='venta'?_alTenVenta(a.t):'—')+'</td>'+
       '<td>'+a.f.split('-').reverse().slice(0,2).join('/')+(a.h?' '+a.h:'')+(vig?'':'<span class="arb-scan-sub">'+(a.pausa?'en pausa':'vieja: no avisa')+'</span>')+(a.reemplaza?'<span class="arb-scan-sub" title="'+esc(a.reemplaza.txt)+'">reemplaza a la del '+a.reemplaza.f.split('-').reverse().slice(0,2).join('/')+'</span>':'')+'</td>'+
       '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="alPausa(\''+a.id+'\')" title="'+(a.pausa?'Volver a avisar':'No avisar')+'">'+(a.pausa?'▶':'⏸')+'</button> <button class="btn btn-sm" onclick="alBorrar(\''+a.id+'\')" title="Borrar la alerta">✕</button></td></tr>';
