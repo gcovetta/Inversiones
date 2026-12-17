@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=384, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=385, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v385 | 2026-12-17 | Panel de cotizaciones: nueva "Brecha" CCL/MEP en % ((CCL ÷ MEP − 1) × 100), al lado del MEP. Se actualiza sola con cada refresco de cotizaciones y además cada 5 minutos con la página abierta.',
   'v384 | 2026-12-17 | 📲 Alertas: el cuadro toma el ancho que necesitan las tablas (antes los mensajes largos lo estiraban a todo el ancho) y los % de la columna Tenés van sin decimales.',
   'v383 | 2026-12-17 | 📲 Alertas más compactas (filas más bajas, letra más chica, el detalle de la punta pasa al tooltip). Columna Tenés: en compras muestra qué % de la cartera representa lo que tenés; en ventas, pases y ratios, la cantidad y la ganancia en dólares.',
   'v382 | 2026-12-17 | Arbitraje: 📲 Alertas pasa arriba de todo. Los pares de la calculadora en los que no tenés ninguno de los dos bonos quedan plegados (▸ para abrirlos); los que tenés quedan abiertos. Arreglo: un navegador sin pares guardados (o recién limpiado) mostraba 4 pares de ejemplo y al completar las puntas los subía a Supabase pisando los tuyos; ya no hay pares de ejemplo, no se sube nada hasta haber leído la nube y se guarda una copia de los pares locales antes de reemplazarlos. Se recuperó AO28/AO29 del backup del 17/12.',
@@ -7594,9 +7595,28 @@ function arbAddRow(pi){
 async function fetchTopbarRates(){
   var _cclAntes=CCL_HOY,_mepAntes=MEP_HOY,_brlAntes=BRL_HOY;
   try{await _fetchTopbarRates();}finally{
+    try{ tbBrecha(); }catch(e){}
     if((Math.abs(CCL_HOY-_cclAntes)>0.5||Math.abs(MEP_HOY-_mepAntes)>0.5||Math.abs(BRL_HOY-_brlAntes)>0.01)&&typeof _gdcInitDone!=='undefined'&&_gdcInitDone&&typeof renderPortfolio==='function'){try{renderPortfolio();}catch(e){}}
   }
 }
+// Brecha CCL / MEP en el panel de cotizaciones (v385)
+function tbBrecha(){
+  var mep=document.getElementById('tb-mep'); if(!mep) return;
+  var el=document.getElementById('tb-brecha');
+  if(!el){
+    var it=mep.closest('.topbar-item'); if(!it||!it.parentNode) return;
+    var d=document.createElement('div'); d.className='topbar-item'; d.id='tb-brecha-wrap';
+    d.innerHTML='<span class="topbar-label">Brecha</span><span class="topbar-val" id="tb-brecha">—</span><span class="topbar-sub">CCL/MEP</span>';
+    it.parentNode.insertBefore(d,it.nextSibling); el=document.getElementById('tb-brecha');
+  }
+  if(!(CCL_HOY>0)||!(MEP_HOY>0)){ el.textContent='—'; return; }
+  var b=(CCL_HOY/MEP_HOY-1)*100;
+  el.textContent=(b>=0?'':'−')+Math.abs(b).toFixed(2).replace('.',',')+'%';
+  el.title='CCL $'+Math.round(CCL_HOY).toLocaleString('es-AR')+' ÷ MEP $'+Math.round(MEP_HOY).toLocaleString('es-AR')+' − 1 · actualizado '+new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+}
+var _tbBrechaT=null;
+function tbBrechaAuto(){ if(_tbBrechaT) return; _tbBrechaT=setInterval(function(){ if(document.visibilityState==='visible'){ try{ fetchTopbarRates(); }catch(e){} } },5*60000); }
+setTimeout(function(){ try{ tbBrecha(); tbBrechaAuto(); }catch(e){} },1500);
 async function _fetchTopbarRates(){
   var rcTag=document.getElementById('rc-ccl-tag');
   if(rcTag&&typeof CCL_HOY!=='undefined') rcTag.textContent='CCL: $'+Math.round(CCL_HOY).toLocaleString('es-AR');
