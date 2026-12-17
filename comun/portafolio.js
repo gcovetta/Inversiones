@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=390, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=391, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v391 | 2026-12-17 | 📈 Historial de precio: el último punto es el precio de hoy en vivo (el mismo que usa el portafolio), no solo el cierre de ayer. Antes AVGO aparecía debajo del PPC en el gráfico y +3% en el portafolio porque hoy subió 4%.',
   'v390 | 2026-12-17 | 📏 Regla del historial de precio: además del %, el cartel del gráfico muestra el tiempo entre los dos puntos (días, o semanas y días si pasaron 7 o más).',
   'v389 | 2026-12-17 | Alertas: una compra sin precio en un mensaje que nombra varios activos ("Compre BMA" y abajo "me gustan Bma, ypf, vist…") toma los activos de la línea donde está la orden de compra; antes quedaba en No entendí.',
   'v388 | 2026-12-17 | Alertas: el lector reconoce tickers de una letra y un número (A3, Y1…), también en minúscula ("a3 compré a 2650"); antes quedaban en No entendí. "Para vender en N" / "vender a N" se toma como objetivo de la compra. Los no entendidos se reintentan al cargar, así la de A3 de hoy entra sola.',
@@ -11746,7 +11747,11 @@ async function phAbrir(tk,ppc){
 function phRango(k){
   if(!_phSt||!_phSt.data)return;_phSt.rango=k;_phSt.reg=[];try{phReglaTxt(null);}catch(e){}
   document.querySelectorAll('#ph-rg button').forEach(function(b){var on=b.dataset.r===k;b.style.background=on?'var(--accent)':'';b.style.color=on?'#04150b':'';});
-  var ser=_phSt.data.ser,last=ser[ser.length-1][0],dd=new Date(last+'T12:00:00'),desde='0000';
+  var ser=_phSt.data.ser.slice();
+  // punto de hoy en vivo, con el mismo precio que usa el portafolio (v391)
+  try{ var o=(NV_ROWS||[]).filter(function(r){return r.t===_phSt.tk;})[0],u=o?_lotPxU(o):null,se=getSector(_phSt.tk),hoyIso=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'});
+    if(u>0){ var vh=(se==='bonos'||se==='on')?u*100:u; if(ser.length&&ser[ser.length-1][0]>=hoyIso) ser[ser.length-1]=[ser[ser.length-1][0],vh]; else ser.push([hoyIso,vh]); _phSt.vivo=hoyIso; } }catch(e){}
+  var last=ser[ser.length-1][0],dd=new Date(last+'T12:00:00'),desde='0000';
   if(k==='3m'){dd.setMonth(dd.getMonth()-3);desde=dd.toISOString().slice(0,10);}
   else if(k==='1a'){dd.setFullYear(dd.getFullYear()-1);desde=dd.toISOString().slice(0,10);}
   else if(k==='compra'&&_phSt.mov.length){var d0=new Date(_phSt.mov[0].d+'T12:00:00');d0.setDate(d0.getDate()-20);desde=d0.toISOString().slice(0,10);}
@@ -11760,7 +11765,7 @@ function phRango(k){
   var dec=hoy<20?3:2,f=function(x){return x.toLocaleString('es-AR',{minimumFractionDigits:dec,maximumFractionDigits:dec});};
   var pc=function(x){return '<b style="color:'+(x>=0?'var(--green)':'var(--red)')+'">'+(x>=0?'+':'−')+Math.abs(x).toFixed(1).replace('.',',')+'%</b>';};
   var fdm=function(iso){return iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4);};
-  document.getElementById('ph-info').innerHTML='Último cierre ('+fdm(pts[pts.length-1][0])+') <b style="color:var(--text)">USD '+f(hoy)+'</b>'+
+  document.getElementById('ph-info').innerHTML=(_phSt.vivo===pts[pts.length-1][0]?'Hoy en vivo':'Último cierre')+' ('+fdm(pts[pts.length-1][0])+') <b style="color:var(--text)">USD '+f(hoy)+'</b>'+
     (_phSt.ppc?' · vs tu PPC (USD '+f(_phSt.ppc)+') '+pc((hoy/_phSt.ppc-1)*100):'')+
     ' · en el período '+pc((hoy/ini-1)*100)+' · máx '+f(mx)+' · mín '+f(mn);
   if(_phChart){try{_phChart.destroy();}catch(e){}_phChart=null;}
