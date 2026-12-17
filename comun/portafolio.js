@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=386, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=387, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v387 | 2026-12-17 | 📈 Historial de precio (el botón al lado del ticker): el eje izquierdo dice qué es (USD, o USD cada 100 VN en bonos y ON) y hay un eje derecho con el % contra el inicio del período. 📏 Regla: tocás un punto y después otro, y muestra el % de suba o baja entre los dos, los días y los precios; un tercer toque la borra. El tooltip suma el % contra el inicio y contra tu PPC.',
   'v386 | 2026-12-17 | Panel de cotizaciones más angosto: la Brecha CCL/MEP va dentro del cuadro del MEP y los cuadros tienen menos margen, así todo entra en la primera línea. Nueva ON PLC7O (Pluspetrol Cl.7, USD cable 7,55%, ley NY, vence 30/09/2037) con su flujo de cupones y amortización en las 5 carteras.',
   'v385 | 2026-12-17 | Panel de cotizaciones: nueva "Brecha" CCL/MEP en % ((CCL ÷ MEP − 1) × 100), al lado del MEP. Se actualiza sola con cada refresco de cotizaciones y además cada 5 minutos con la página abierta.',
   'v384 | 2026-12-17 | 📲 Alertas: el cuadro toma el ancho que necesitan las tablas (antes los mensajes largos lo estiraban a todo el ancho) y los % de la columna Tenés van sin decimales.',
@@ -11715,6 +11716,7 @@ async function phAbrir(tk,ppc){
     '<button class="btn btn-sm" onclick="phCerrar()" style="padding:3px 9px">✕</button></div>'+
     '<div id="ph-info" style="font-family:var(--mono);font-size:.78rem;margin:10px 0 6px;color:var(--text2)">Cargando historia…</div>'+
     '<div style="position:relative;height:min(320px,48vh)"><canvas id="ph-cv"></canvas></div>'+
+    '<div id="ph-regla" style="font-family:var(--mono);font-size:.74rem;margin-top:6px;color:var(--text2)">📏 Regla: tocá un punto del gráfico y después otro para ver el % entre los dos.</div>'+
     '<div id="ph-nota" style="font-size:.66rem;color:var(--text3);margin-top:8px"></div></div>';
   var mov=movimientos.filter(function(m){return m&&m.ticker===tk&&(m.tipo==='compra'||m.tipo==='venta')&&(typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA);})
     .map(function(m){return {d:_phIso(m.fecha),t:m.tipo};}).filter(function(m){return m.d;}).sort(function(a,b){return a.d<b.d?-1:1;});
@@ -11734,7 +11736,7 @@ async function phAbrir(tk,ppc){
   phRango(_phSt.rango);
 }
 function phRango(k){
-  if(!_phSt||!_phSt.data)return;_phSt.rango=k;
+  if(!_phSt||!_phSt.data)return;_phSt.rango=k;_phSt.reg=[];try{phReglaTxt(null);}catch(e){}
   document.querySelectorAll('#ph-rg button').forEach(function(b){var on=b.dataset.r===k;b.style.background=on?'var(--accent)':'';b.style.color=on?'#04150b':'';});
   var ser=_phSt.data.ser,last=ser[ser.length-1][0],dd=new Date(last+'T12:00:00'),desde='0000';
   if(k==='3m'){dd.setMonth(dd.getMonth()-3);desde=dd.toISOString().slice(0,10);}
@@ -11761,11 +11763,40 @@ function phRango(k){
     {label:'Compra',data:cpr,showLine:false,pointStyle:'triangle',pointRadius:7,pointBackgroundColor:acc,pointBorderColor:acc},
     {label:'Venta',data:vta,showLine:false,pointStyle:'triangle',pointRotation:180,pointRadius:7,pointBackgroundColor:red,pointBorderColor:red}];
   if(_phSt.ppc)ds.push({label:'Tu PPC',data:lab.map(function(){return _phSt.ppc;}),borderColor:cv('--amber','#f59e0b'),borderDash:[5,4],borderWidth:1.2,pointRadius:0,fill:false});
-  _phChart=new Chart(document.getElementById('ph-cv'),{type:'line',data:{labels:lab,datasets:ds},
+  var bono=(function(){var se=getSector(_phSt.tk);return se==='bonos'||se==='on';})();
+  var lo=_phSt.ppc>0?Math.min(mn,_phSt.ppc):mn,hi=_phSt.ppc>0?Math.max(mx,_phSt.ppc):mx,pad=(hi-lo)*0.06||hi*0.02||1,ymin=lo-pad,ymax=hi+pad;
+  var pcTxt=function(x){return (x>=0?'+':'−')+Math.abs(x).toFixed(1).replace('.',',')+'%';};
+  _phSt.lab=lab;_phSt.val=val;_phSt.f=f;_phSt.fdm=fdm;_phSt.reg=[];
+  var reglaPlugin={id:'phRegla',afterDatasetsDraw:function(ch){
+    var R=_phSt&&_phSt.reg||[];if(!R.length)return;var c=ch.ctx,xa=ch.scales.x,ya=ch.scales.y,ca=ch.chartArea;
+    var P=R.map(function(i){return {x:xa.getPixelForValue(i),y:ya.getPixelForValue(_phSt.val[i])};});
+    c.save();
+    if(P.length===2){var up=_phSt.val[R[1]]>=_phSt.val[R[0]],col=up?'rgba(0,230,118,':'rgba(255,82,82,';
+      c.fillStyle=col+'.10)';c.fillRect(Math.min(P[0].x,P[1].x),Math.min(P[0].y,P[1].y),Math.abs(P[1].x-P[0].x),Math.abs(P[1].y-P[0].y));
+      c.strokeStyle=col+'.9)';c.lineWidth=1.5;c.setLineDash([]);c.beginPath();c.moveTo(P[0].x,P[0].y);c.lineTo(P[1].x,P[1].y);c.stroke();
+      var pcv=(_phSt.val[R[1]]/_phSt.val[R[0]]-1)*100,tx=pcTxt(pcv);c.font='bold 12px monospace';var tw=c.measureText(tx).width+10,lx=Math.min(Math.max((P[0].x+P[1].x)/2-tw/2,ca.left),ca.right-tw),ly=Math.max(Math.min(P[0].y,P[1].y)-22,ca.top);
+      c.fillStyle='rgba(10,18,32,.9)';c.fillRect(lx,ly,tw,18);c.fillStyle=col+'1)';c.fillText(tx,lx+5,ly+13);}
+    P.forEach(function(p){c.strokeStyle='rgba(255,255,255,.45)';c.setLineDash([3,3]);c.lineWidth=1;c.beginPath();c.moveTo(p.x,ca.top);c.lineTo(p.x,ca.bottom);c.stroke();
+      c.setLineDash([]);c.fillStyle='#fff';c.beginPath();c.arc(p.x,p.y,4,0,Math.PI*2);c.fill();});
+    c.restore();}};
+  _phChart=new Chart(document.getElementById('ph-cv'),{type:'line',data:{labels:lab,datasets:ds},plugins:[reglaPlugin],
     options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{display:false},tooltip:{filter:function(it){return it.raw!=null;},callbacks:{title:function(it){return it.length?fdm(it[0].label):'';},label:function(it){return it.dataset.label+': USD '+f(it.raw);}}}},
+      onClick:function(evt,els,ch){var hit=ch.getElementsAtEventForMode(evt,'index',{intersect:false},false);if(!hit.length)return;var i=hit[0].index;
+        if(_phSt.reg.length>=2)_phSt.reg=[];_phSt.reg.push(i);phReglaTxt(_phSt.reg);ch.draw();},
+      plugins:{legend:{display:false},tooltip:{filter:function(it){return it.raw!=null;},callbacks:{title:function(it){return it.length?fdm(it[0].label):'';},
+        label:function(it){return it.dataset.label+': USD '+f(it.raw);},
+        footer:function(it){if(!it.length)return '';var v=val[it[0].dataIndex];if(!(v>0))return '';var o=['vs inicio del período '+pcTxt((v/ini-1)*100)];if(_phSt.ppc)o.push('vs tu PPC '+pcTxt((v/_phSt.ppc-1)*100));return o;}}}},
       scales:{x:{ticks:{color:txt,maxTicksLimit:7,maxRotation:0,callback:function(v){var l=this.getLabelForValue(v);return l?l.slice(5,7)+'/'+l.slice(2,4):'';}},grid:{color:grid,display:false}},
-        y:{ticks:{color:txt,maxTicksLimit:6},grid:{color:grid}}}}});
+        y:{min:ymin,max:ymax,title:{display:true,text:bono?'USD cada 100 VN':'USD por unidad',color:txt,font:{size:10}},ticks:{color:txt,maxTicksLimit:6,callback:function(v){return f(+v);}},grid:{color:grid}},
+        y1:{position:'right',min:(ymin/ini-1)*100,max:(ymax/ini-1)*100,title:{display:true,text:'% vs inicio del período',color:txt,font:{size:10}},ticks:{color:txt,maxTicksLimit:6,callback:function(v){return pcTxt(+v);}},grid:{display:false}}}}});
+}
+function phReglaTxt(R){
+  var el=document.getElementById('ph-regla');if(!el)return;
+  if(!R||!R.length){el.innerHTML='📏 Regla: tocá un punto del gráfico y después otro para ver el % entre los dos.';return;}
+  var L=_phSt.lab,V=_phSt.val,f=_phSt.f,fdm=_phSt.fdm;
+  if(R.length===1){el.innerHTML='📏 Desde '+fdm(L[R[0]])+' (USD '+f(V[R[0]])+') · tocá el segundo punto';return;}
+  var a=R[0],b=R[1],pc=(V[b]/V[a]-1)*100,dias=Math.round((new Date(L[b]+'T12:00:00')-new Date(L[a]+'T12:00:00'))/864e5);
+  el.innerHTML='📏 '+fdm(L[a])+' → '+fdm(L[b])+' · USD '+f(V[a])+' → '+f(V[b])+' · <b style="color:'+(pc>=0?'var(--green)':'var(--red)')+'">'+(pc>=0?'+':'−')+Math.abs(pc).toFixed(2).replace('.',',')+'%</b> en '+Math.abs(dias)+' días <span style="color:var(--text3)">(tocá otra vez para empezar de nuevo)</span>';
 }
 
 // ─── 📊 Base 100: rendimiento acumulado para comparar carteras en el index ──
