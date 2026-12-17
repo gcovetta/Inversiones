@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=388, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=389, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v389 | 2026-12-17 | Alertas: una compra sin precio en un mensaje que nombra varios activos ("Compre BMA" y abajo "me gustan Bma, ypf, vist…") toma los activos de la línea donde está la orden de compra; antes quedaba en No entendí.',
   'v388 | 2026-12-17 | Alertas: el lector reconoce tickers de una letra y un número (A3, Y1…), también en minúscula ("a3 compré a 2650"); antes quedaban en No entendí. "Para vender en N" / "vender a N" se toma como objetivo de la compra. Los no entendidos se reintentan al cargar, así la de A3 de hoy entra sola.',
   'v387 | 2026-12-17 | 📈 Historial de precio (el botón al lado del ticker): el eje izquierdo dice qué es (USD, o USD cada 100 VN en bonos y ON) y hay un eje derecho con el % contra el inicio del período. 📏 Regla: tocás un punto y después otro, y muestra el % de suba o baja entre los dos, los días y los precios; un tercer toque la borra. El tooltip suma el % contra el inicio y contra tu PPC.',
   'v386 | 2026-12-17 | Panel de cotizaciones más angosto: la Brecha CCL/MEP va dentro del cuadro del MEP y los cuadros tienen menos margen, así todo entra en la primera línea. Nueva ON PLC7O (Pluspetrol Cl.7, USD cable 7,55%, ley NY, vence 30/09/2037) con su flujo de cupones y amortización en las 5 carteras.',
@@ -7092,6 +7093,11 @@ function alInterpretarTodas(msg){
   }
   if(T.length===1){
     if(/sum|llev|compr|entr|agreg|inici(?:ar|o|amos|en)\s+(?:una\s+)?posici|arm(?:ar|en)\s+posici/.test(L)){ res.items.push(Object.assign(base('c'),{tipo:'compra',t:T[0],px:null,mercado:true})); return res; }
+  }
+  // Varios activos nombrados y una orden de compra sin precio: los de la primera línea con la orden ("Compre BMA" + "me gustan Bma, ypf…") (v389)
+  if(T.length>1){
+    var lns=String(t).split(/\n+/),CV=/\bcompr[eéoa]\b|\bcompren\b|\bcompramos\b|\bllev(?:en|o|amos)\b|\bsum(?:en|o|amos)\b/i;
+    for(var li=0;li<lns.length;li++){ if(!CV.test(lns[li])) continue; var TL=alTickers(lns[li]); if(TL.length){ TL.forEach(function(tk){ res.items.push(Object.assign(base('c'+tk),{tipo:'compra',t:tk,px:null,mercado:true})); }); return res; } break; }
   }
   res.info=/corte\s+de\s+cup|cortes?\s+de\s+dividend|aviso\s+corte|pago:|fecha\s+de\s+pago|perfil\s+(conservador|moderado|agresivo)|la idea es volver/i.test(t)||(T.length>=2&&/\d+\s*%/.test(t));
   return res;
