@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=381, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=382, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v382 | 2026-12-17 | Arbitraje: 📲 Alertas pasa arriba de todo. Los pares de la calculadora en los que no tenés ninguno de los dos bonos quedan plegados (▸ para abrirlos); los que tenés quedan abiertos. Arreglo: un navegador sin pares guardados (o recién limpiado) mostraba 4 pares de ejemplo y al completar las puntas los subía a Supabase pisando los tuyos; ya no hay pares de ejemplo, no se sube nada hasta haber leído la nube y se guarda una copia de los pares locales antes de reemplazarlos. Se recuperó AO28/AO29 del backup del 17/12.',
   'v381 | 2026-12-17 | 🔗 Al abrir la fila de un bono, "Compras abiertas" muestra cada compra con su %, y si vino de una rotación o arbitraje (venta de otro bono en los mismos minutos), "↩ de AO28" y el % encadenado con el resultado del bono que vendiste. 📲 Alertas: las ventas de activos que no tenés no avisan (quedan plegadas aparte; los arbitrajes sí siguen), en compras se ve cuánto tenés y con qué resultado, y nuevo 📊 Cómo le fue a las recomendaciones. 📅 Flujos: cobros por mes de los próximos 12 meses en $ y US$. Chip "sin flujo" en los bonos y ON sin flujo de fondos cargado.',
   'v380 | 2026-12-17 | Alertas: se ignoran los caracteres invisibles que agrega WhatsApp al principio del mensaje (antes "CROX Cerrando posición" no se leía por eso).',
   'v379 | 2026-12-17 | Alertas de WhatsApp: se leen "CROX Cerrando posición" (venta total a mercado) aunque el ticker no esté en el panel de precios; "Byma y ecog vendo 50% de mi tenencia" (venta del 50% de cada uno); "TMUS pueden iniciar posición" (compra a mercado) y precios con signo ("AO28 compré a $138430"). Antes esos mensajes se descartaban o quedaban sin entender.',
@@ -6455,32 +6456,9 @@ async function trkFetchCCL(){
 
 // ════════════════════════════════════════════════════════
 // ════════════════════════════════════════════════════════
-var ARB_PAIRS = [
-  { a:'GD29', b:'AL30', pctObj:104.5,
-    rows:[
-      { plazo:'CI',  precioA:92310, precioB:88600, condicion:'$1.025', voy:'GD29', nominales:'' },
-      { plazo:'24',  precioA:91390, precioB:88660, condicion:'$1.040', voy:'AL30', nominales:'1.213' }
-    ]
-  },
-  { a:'GD41', b:'AE38', pctObj:107.0,
-    rows:[
-      { plazo:'CI',  precioA:104540, precioB:112720, condicion:'$1.085', voy:'GD41', nominales:'' },
-      { plazo:'24',  precioA:104350, precioB:112900, condicion:'$1.080', voy:'AE38', nominales:'934' }
-    ]
-  },
-  { a:'TXAR', b:'ALUA', pctObj:130.0,
-    rows:[
-      { plazo:'CI',  precioA:873, precioB:668, condicion:'$1.033', voy:'AE38', nominales:'284.40' },
-      { plazo:'24',  precioA:878, precioB:674, condicion:'$1.270', voy:'ALUAR', nominales:'' }
-    ]
-  },
-  { a:'GD38', b:'AE38', pctObj:104.3,
-    rows:[
-      { plazo:'CI',  precioA:116620, precioB:111790, condicion:'', voy:'', nominales:'' },
-      { plazo:'24',  precioA:116690, precioB:111870, condicion:'$1.044', voy:'GD38', nominales:'1.000' }
-    ]
-  }
-];
+// Sin pares de ejemplo: un navegador nuevo los toma de Supabase (config arb_pairs). Antes había 4 de ejemplo
+// y, al completarse las puntas, se guardaban con fecha nueva y pisaban los pares reales en la nube (v382).
+var ARB_PAIRS = [];
 
 function arbSave(){ try{localStorage.setItem((PFX+'arb_pairs'),JSON.stringify(ARB_PAIRS));localStorage.setItem(PFX+'arb_ign',JSON.stringify(ARB_IGN||{}));localStorage.setItem(PFX+'arb_ts',String(Date.now()));}catch(e){} try{arbPushPublicar();}catch(e){} try{arbCloudGuardar();}catch(e){} }
 function arbLoad(){
@@ -6492,6 +6470,7 @@ function arbLoad(){
 }
 
 function arbAddPair(){
+  ARB_ABIERTO['TICKER_A/TICKER_B']=true;
   ARB_PAIRS.push({
     a:'TICKER_A', b:'TICKER_B', pctObj:100,
     rows:[
@@ -6841,19 +6820,23 @@ function arbPushReglas(){
     .filter(function(r){ return r.a&&r.b&&(r.ida>0||r.vuelta>0); })
     .map(function(r){ return { a:r.a, b:r.b, estoy:r.estoy, tengo:r.tengo, ida:r.ida>0?Math.round(r.ida*100)/100:null, vuelta:r.vuelta>0?Math.round(r.vuelta*100)/100:null }; });
 }
+var _arbPushEspera=false;
 function arbPushPublicar(){
   if(typeof CFG==='undefined'||!CFG.push||typeof sbSetConfig!=='function') return;
   clearTimeout(_arbPushT);
   _arbPushT=setTimeout(function(){ try{
+    // sin haber leído los pares de la nube no se publican las reglas (un navegador vacío las borraba) (v382)
+    if(!_arbCloudOk){ if(!_arbPushEspera){ _arbPushEspera=true; arbCloudSync().then(function(){ if(_arbCloudOk) arbPushPublicar(); }); } return; }
     var al=(typeof alActivo==='function'&&alActivo())?AL_ITEMS.filter(alVigente).map(function(a){ var e=alEval(a); return {id:a.id,f:a.f,tipo:a.tipo,t:a.t,px:a.px,a:a.a,b:a.b,op:a.op,val:a.val,compra:a.compra,vende:a.vende,pv:a.pv,pc:a.pc,pct:a.pct,txt:alTexto(a),tengo:(a.tipo==='venta'&&e.vende)?arbTenencia(e.vende)>0:true}; }):[];
     sbSetConfig('push_arb',{ts:Date.now(),reglas:arbPushReglas(),alertas:al}); }catch(e){} },2500);
 }
 
 // ── ☁️ Pares de arbitraje en Supabase (config 'arb_pairs'), iguales en todos los dispositivos ──
-var ARB_IGN={}, _arbCloudT=null, _arbCloudOk=false;
+var ARB_IGN={}, _arbCloudT=null, _arbCloudOk=false, _arbCloudPend=false;
 function arbCloudGuardar(){
   if(typeof sbSetConfig!=='function') return;
   clearTimeout(_arbCloudT);
+  if(!_arbCloudOk){ _arbCloudPend=true; return; }   // primero hay que leer la nube (v382)
   _arbCloudT=setTimeout(function(){
     var ts=0; try{ ts=+localStorage.getItem(PFX+'arb_ts')||Date.now(); }catch(e){ ts=Date.now(); }
     try{ sbSetConfig('arb_pairs',{ts:ts,pairs:ARB_PAIRS,ign:ARB_IGN}); }catch(e){}
@@ -6864,12 +6847,17 @@ async function arbCloudSync(){
   try{
     var c=await sbGetConfig('arb_pairs'); if(typeof c==='string'){ try{ c=JSON.parse(c); }catch(e){ c=null; } }
     var lts=0, lp=null; try{ lts=+localStorage.getItem(PFX+'arb_ts')||0; lp=localStorage.getItem(PFX+'arb_pairs'); }catch(e){}
-    if(c&&Array.isArray(c.pairs)&&(+c.ts||0)>lts){
+    var lArr=null; try{ lArr=lp?JSON.parse(lp):null; }catch(e){}
+    var lVacio=!lArr||!lArr.length;
+    if(c&&Array.isArray(c.pairs)&&c.pairs.length&&((+c.ts||0)>lts||lVacio)){
+      // copia de lo que había en este navegador antes de reemplazarlo
+      try{ if(!lVacio&&lp!==JSON.stringify(c.pairs)) localStorage.setItem(PFX+'arb_pairs_bak',JSON.stringify({ts:lts,pairs:lArr})); }catch(e){}
       ARB_PAIRS=c.pairs; ARB_IGN=c.ign||{};
       try{ localStorage.setItem(PFX+'arb_pairs',JSON.stringify(ARB_PAIRS)); localStorage.setItem(PFX+'arb_ign',JSON.stringify(ARB_IGN)); localStorage.setItem(PFX+'arb_ts',String(+c.ts)); }catch(e){}
       var pg=document.getElementById('page-arbitraje'); if(pg&&pg.classList.contains('active')) arbRender();
-    } else if(lp&&(!c||lts>(+c.ts||0))){ arbCloudGuardar(); }
-    _arbCloudOk=true;
+      _arbCloudOk=true;
+    } else { _arbCloudOk=true; if(!lVacio&&(!c||lts>(+c.ts||0))) arbCloudGuardar(); }
+    _arbCloudPend=false;
   }catch(e){}
 }
 
@@ -7349,10 +7337,10 @@ function alCard(){
   var cont=document.getElementById('arb-container'); if(!cont) return;
   if(!document.getElementById('al-card')){
     var base=cont.closest('.card'); if(!base||!base.parentNode) return;
-    var d=document.createElement('div'); d.className='card'; d.id='al-card'; d.style.marginTop='.6rem';
+    var d=document.createElement('div'); d.className='card'; d.id='al-card'; d.style.marginBottom='.6rem';
     d.innerHTML='<div class="card-header" style="gap:10px;flex-wrap:wrap"><span class="card-title">📲 Alertas</span><span class="smsg" id="al-st"></span></div>'+
       '<div class="card-body" style="padding:.45rem"><div class="al-in"><textarea id="al-txt" rows="3" placeholder="Pegá acá los mensajes de WhatsApp con las alertas…"></textarea><button class="btn btn-sm btn-a" onclick="alLeer()">Leer alertas</button></div><div id="al-body"></div></div>';
-    base.parentNode.insertBefore(d,base.nextSibling);
+    base.parentNode.insertBefore(d,base);   // 📲 Alertas arriba de todo (v382)
   }
   alPintar();
 }
@@ -7517,6 +7505,10 @@ function arbRenderRatios(pi){
   });
 }
 
+// Pares plegados: si no tenés ninguno de los dos bonos, el par arranca plegado; si tenés alguno, abierto (v382)
+var ARB_ABIERTO={};
+function arbParAbierto(pair){ var k=pair.a+'/'+pair.b; if(ARB_ABIERTO[k]!=null) return ARB_ABIERTO[k]; return arbTenencia(pair.a)>0||arbTenencia(pair.b)>0; }
+function arbToggle(pi){ var p=ARB_PAIRS[pi]; if(!p) return; ARB_ABIERTO[p.a+'/'+p.b]=!arbParAbierto(p); arbRender(); }
 function arbRender(){
   arbLoad();
   var container=document.getElementById('arb-container');
@@ -7524,10 +7516,10 @@ function arbRender(){
   var esc=function(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');};
   var html='<div id="arb-puntas-bar" class="arb-puntas-bar"></div>';
   ARB_PAIRS.forEach(function(pair, pi){
-    var enB=arbEstoy(pair)==='B';
-    html+='<div class="arb-wrap">';
-    html+='<div class="arb-pair-header">';
-    html+='<div class="arb-label" style="border-radius:var(--rsm) 0 0 0"></div>';
+    var enB=arbEstoy(pair)==='B', abierto=arbParAbierto(pair);
+    html+='<div class="arb-wrap'+(abierto?'':' arb-plegado')+'">';
+    html+='<div class="arb-pair-header"'+(abierto?'':' style="border-radius:var(--rsm)"')+'>';
+    html+='<div class="arb-label" style="border-radius:var(--rsm) 0 0 '+(abierto?'0':'var(--rsm)')+';cursor:pointer" onclick="arbToggle('+pi+')" title="'+(abierto?'Plegar':'Abrir')+' este par"><span style="font-size:.9rem;color:var(--text2)">'+(abierto?'▾':'▸')+'</span></div>';
     html+='<div class="arb-label" style="flex-direction:column;gap:2px">';
     html+='<input class="arb-input arb-input-name" value="'+esc(pair.a)+'" onchange="arbUpdate('+pi+',-1,\'a\',this.value)" style="color:#a78bfa;width:115px" oninput="arbUpdate('+pi+',-1,\'a\',this.value)">';
     html+='</div>';
@@ -7538,8 +7530,9 @@ function arbRender(){
     html+='<div class="arb-label">Distancia al gatillo</div>';
     html+='<div class="arb-label">Voy</div>';
     html+='<div class="arb-label">Vendo → compro</div>';
-    html+='<div class="arb-label" style="border-radius:0 var(--rsm) 0 0;gap:4px">Estado<button class="btn btn-d btn-sm" onclick="arbRemovePair('+pi+')" style="padding:1px 5px;font-size:.78rem;margin-left:4px" title="Eliminar par">✕</button></div>';
+    html+='<div class="arb-label" style="border-radius:0 var(--rsm) '+(abierto?'0 0':'var(--rsm) 0')+';gap:4px">Estado<button class="btn btn-d btn-sm" onclick="arbRemovePair('+pi+')" style="padding:1px 5px;font-size:.78rem;margin-left:4px" title="Eliminar par">✕</button></div>';
     html+='</div>';
+    if(!abierto){ html+='<div class="arb-scan-sub" style="margin:2px 0 0 6px;cursor:pointer" onclick="arbToggle('+pi+')">No tenés '+esc(pair.a)+' ni '+esc(pair.b)+' · plegado (▸ para abrir)</div></div>'; return; }
 
     // Regla de ida y vuelta del par
     var n=arbNeto(pair);
