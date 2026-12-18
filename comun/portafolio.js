@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=393, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=394, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v394 | 2026-12-18 | Alertas: el lector ya no corta palabras con tilde ("Cómo" daba "mo" → MO) y los mensajes promocionales del grupo (membresía, referidos, enlace, suscripción, descuento) se ignoran. Se borraron las dos alertas falsas de compra de MO (11/12 y 18/12) que salían de esa promo.',
   'v393 | 2026-12-17 | 📲 Alertas a mercado: se guarda el precio del mercado cuando llega la alerta (punta vendedora para comprar, compradora para vender) y se muestra en la columna Umbral con la aclaración "a mercado". Si al llegar todavía no había puntas, se completa apenas se cargan (solo el mismo día). En Ahora se ve cuánto se movió desde ese precio.',
   'v392 | 2026-12-17 | 📏 Regla: en el cartel del gráfico el tiempo va compacto (2S 1D, 5D); abajo sigue en palabras.',
   'v391 | 2026-12-17 | 📈 Historial de precio: el último punto es el precio de hoy en vivo (el mismo que usa el portafolio), no solo el cierre de ayer. Antes AVGO aparecía debajo del PPC en el gráfico y +3% en el portafolio porque hoy subió 4%.',
@@ -7043,7 +7044,7 @@ function alHash(s){ var h=0; s=String(s); for(var i=0;i<s.length;i++){ h=((h<<5)
 var AL_STOP=/^(DE|SE|LA|EL|EN|UN|UNA|SI|NO|LO|ES|YA|MAS|QUE|CON|POR|HOY|SU|MI|TU|META|CAT|DIA|DIAS|COME|PARA|TODOS|BUENAS|LOS|LAS|DEL|AL|ON|USD|ARS|MEP|CCL|TIR|FCI|ETF|ADR|ADRS|PESOS|CAJA|HOLA|OJO|BONO|BONOS|IDEA|OTRA|OTRO|ESTE|ESTA|ESO|ESA|ACA|RIESGO|ALTO|MEDIO|BAJO|VER|TODO|HAY|SER|VAN|BIEN|MUY|SOLO|PERO|PLAZO)$/;
 function alTickers(txt){
   var out=[], seen={};
-  (txt.match(/\*?\b(?:[A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2}|[A-Za-z]\d{1,2}[A-Za-z]{0,2})\b/g)||[]).forEach(function(w){
+  (txt.match(/\*?(?<![A-Za-z0-9À-ÿ])(?:[A-Za-z]{2,5}\d{0,2}[A-Za-z]{0,2}|[A-Za-z]\d{1,2}[A-Za-z]{0,2})(?![A-Za-z0-9À-ÿ])/g)||[]).forEach(function(w){
     w=w.replace('*',''); var t=w.toUpperCase();
     if(seen[t]||!ARB_PUNTAS[t]) return;
     if(AL_STOP.test(t)&&w!==t) return;
@@ -7058,6 +7059,7 @@ function alInterpretarTodas(msg){
   // Ticker que no está en el panel de precios (CROX, QUBT…): si el mensaje arranca con una palabra en MAYÚSCULAS, es el ticker
   if(!T.length){ var mt0=t.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g,'').match(/^[\s🚨👉🏻*]*([A-Z]{2,5}\d{0,2})\b/); if(mt0&&!AL_STOP.test(mt0[1])) T=[mt0[1]]; }
   var base=function(k){ return {id:alHash(msg.f+msg.h+t+(k?'|'+k:'')),f:msg.f,h:msg.h,txt:t}; };
+  if(AL_PROMO.test(t)){ res.ignorar=true; return res; }
   if(t.trim().length<4||/zoom\.us|zoom meeting|est[aá] escribiendo|quit[oó] a|a[nñ]adi[oó] a|se uni[oó]|cambi[oó] (el|la) (nombre|descripci|foto)|elimin[oó] este mensaje/i.test(t)){ res.ignorar=true; return res; }
   var mc=L.match(/\b([a-z]{2,5}\d{0,2}[a-z]{0,2})\s+error\s+de\s+tip\w*,?\s*no\s+([a-z]{2,5}\d{0,2}[a-z]{0,2})/);
   if(mc){ res.correccion={a:mc[1].toUpperCase(),de:mc[2].toUpperCase()}; return res; }
@@ -7202,7 +7204,10 @@ function alAgregar(a){
   AL_ITEMS.push(a);
   return ex.length?'reemplazo':'nueva';
 }
-function alOrdenar(){ AL_ITEMS.sort(function(x,y){ return alOrden(x)<alOrden(y)?1:alOrden(x)>alOrden(y)?-1:0; }); }
+// Mensajes promocionales del grupo (referidos, membresía…): no son alertas (v394)
+var AL_PROMO=/membres[ií]a|referid|suscrib[ae]|tu\s+enlace|link\s+personal|cr[eé]dito\s+(?:directo|a\s+favor)|bonific(?:ar|á)\s+tu|cup[oó]n\s+de\s+descuento|USD\s+OFF/i;
+function alPurgaPromo(){ var n=AL_ITEMS.length; AL_ITEMS=AL_ITEMS.filter(function(a){ return !AL_PROMO.test(a.txt||''); }); if(AL_ITEMS.length!==n){ try{ alGuardar(); }catch(e){} } }
+function alOrdenar(){ try{ alPurgaPromo(); }catch(e){} AL_ITEMS.sort(function(x,y){ return alOrden(x)<alOrden(y)?1:alOrden(x)>alOrden(y)?-1:0; }); }
 async function alLeer(){
   var ta=document.getElementById('al-txt'); if(!ta||!ta.value.trim()) return;
   await arbFetchPuntas(false);
