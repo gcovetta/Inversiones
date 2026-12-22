@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=394, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=395, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v395 | 2026-12-22 | 🩺 Auditor de movimientos (arriba de Movimientos): junta lo que puede estar mal cargado — compras anteriores a un split que quedaron con valores de antes del split (botón Aplicar split), duplicados (Borrar), ventas sin tenencia, precios raros, movimientos sin tipo de cambio (Completar) y tenencias con decimales en Cedears o acciones. "Revisar a fondo" compara cada compra con la cotización de ese día. "Está bien" lo saca de la lista (se guarda en la nube). Si hay algo serio, aviso arriba del Portafolio.',
   'v394 | 2026-12-18 | Alertas: el lector ya no corta palabras con tilde ("Cómo" daba "mo" → MO) y los mensajes promocionales del grupo (membresía, referidos, enlace, suscripción, descuento) se ignoran. Se borraron las dos alertas falsas de compra de MO (11/12 y 18/12) que salían de esa promo.',
   'v393 | 2026-12-17 | 📲 Alertas a mercado: se guarda el precio del mercado cuando llega la alerta (punta vendedora para comprar, compradora para vender) y se muestra en la columna Umbral con la aclaración "a mercado". Si al llegar todavía no había puntas, se completa apenas se cargan (solo el mismo día). En Ahora se ve cuánto se movió desde ese precio.',
   'v392 | 2026-12-17 | 📏 Regla: en el cartel del gráfico el tiempo va compacto (2S 1D, 5D); abajo sigue en palabras.',
@@ -3181,6 +3182,7 @@ function _movProbIcon(m){var p=movProblemas()[m.id];if(!p)return '';var txt=p.jo
   return ' <span onclick="event.stopPropagation();var n=this.nextElementSibling;n.style.display=n.style.display===\'none\'?\'block\':\'none\'" title="Tocá para ver el motivo" style="color:var(--amber,#eab308);cursor:pointer">⚠️</span>'+
     '<span style="display:'+(_movSoloProb?'block':'none')+';font-weight:400;font-size:.66rem;color:var(--amber,#eab308);white-space:normal;max-width:320px;margin-top:3px;line-height:1.35">'+txt+'</span>';}
 function movProbBanner(){
+  try{ setTimeout(audRender,0); }catch(e){}
   var wrap=document.getElementById('mov-wrap');if(!wrap)return;var el=document.getElementById('mov-prob');
   if(!el){el=document.createElement('div');el.id='mov-prob';wrap.parentNode.insertBefore(el,wrap);}
   var n=Object.keys(movProblemas()).length;
@@ -15078,3 +15080,105 @@ function flujosPorMes(cal){
       var bar=function(mon,col){var v=m[mon];return '<div style="height:28px;display:flex;align-items:flex-end"><span style="display:block;width:100%;height:'+(v>0?Math.max(6,v/mx[mon]*28):0)+'px;background:'+col+';border-radius:3px 3px 0 0;opacity:.85"></span></div>';};
       return '<div style="text-align:center;font-family:var(--mono);font-size:.64rem"><div style="display:grid;grid-template-columns:1fr 1fr;gap:2px">'+bar('USD','#38bdf8')+bar('ARS','#a78bfa')+'</div><div style="color:var(--text2);margin-top:3px">'+m.n+'</div><div style="color:#38bdf8">'+(m.USD>0?'US$ '+k(m.USD):'—')+'</div><div style="color:#a78bfa">'+(m.ARS>0?'$ '+k(m.ARS):'—')+'</div></div>';}).join('')+'</div></div>';
 }
+
+// ─── 🩺 Auditor de movimientos (v395) ─────────────────────────────────────────
+// Junta en un lugar lo que puede estar mal cargado: los avisos de movProblemas (duplicados, ventas sin tenencia,
+// precio raro), compras anteriores a un split que quedaron con valores de antes del split, precio contra la
+// cotización de ese día (historial de precios, a fondo), movimientos sin tipo de cambio y tenencias con decimales
+// en Cedears o acciones. Cada uno con su arreglo (o Editar) y "Está bien" para no volver a mostrarlo.
+var AUD={hist:null,busy:false,ign:null,abierto:false};
+function _audIgnLoad(){ if(AUD.ign) return AUD.ign; try{ AUD.ign=JSON.parse(localStorage.getItem(PFX+'aud_ign')||'{}')||{}; }catch(e){ AUD.ign={}; } return AUD.ign; }
+async function _audIgnSync(){ try{ var c=await sbGetConfig('aud_ign'); if(typeof c==='string') c=JSON.parse(c); if(c&&typeof c==='object'){ var L=_audIgnLoad(); Object.keys(c).forEach(function(k){ L[k]=1; }); localStorage.setItem(PFX+'aud_ign',JSON.stringify(L)); } }catch(e){} }
+function audIgnorar(k){ var L=_audIgnLoad(); L[k]=1; try{ localStorage.setItem(PFX+'aud_ign',JSON.stringify(L)); }catch(e){} try{ sbSetConfig('aud_ign',L); }catch(e){} audRender(); }
+function _audOps(){ return (movimientos||[]).filter(function(m){ return m&&(m.tipo==='compra'||m.tipo==='venta')&&(typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA); }); }
+function _audUnitCed(m){ // USD por Cedear / acción (misma unidad que el historial de precios)
+  var tc=getCCL(m.fecha)||m.ccl; if((m.precioARS||0)>0&&tc>0) return m.precioARS/tc;
+  return (m.precioUSD||0)>0?m.precioUSD/(m.ratio||getRatio(m.ticker)||1):null; }
+function audItems(){
+  var out=[],ign=_audIgnLoad(),ops=_audOps(),byId={};ops.forEach(function(m){ byId[m.id]=m; });
+  var push=function(it){ if(!ign[it.k]) out.push(it); };
+  // 1) splits conocidos: marcada como ajustada pero con precio de antes del split
+  (typeof SPLITS_CONOCIDOS!=='undefined'?SPLITS_CONOCIDOS:[]).forEach(function(sp){
+    var k=sp.t+'@'+sp.f,fct=sp.d/sp.n,L=ops.filter(function(m){ return m.ticker===sp.t&&!m.divAcc; });
+    L.forEach(function(m){ var iso=_infISO(m.fecha); if(!iso||iso>=sp.f||(m.splits||[]).indexOf(k)<0) return;
+      var u=_audUnitCed(m),o=L.filter(function(x){ return x!==m; }).map(_audUnitCed).filter(function(x){ return x>0; }).sort(function(a,b){ return a-b; });
+      if(!(u>0)||o.length<2) return; var med=o[Math.floor(o.length/2)],r=u/med;
+      if(r<0.5&&Math.abs(Math.log(r/fct))<Math.log(1.9))
+        push({k:'split|'+m.id,m:m,tipo:'split',txt:'Marcada como ajustada por el '+sp.txt+', pero el precio (USD '+u.toFixed(2)+' por Cedear) es de antes del split: tus otras compras de '+sp.t+' andan en USD '+med.toFixed(2)+'. Ajustada quedaría '+(Math.round(m.qty*fct*1000)/1000).toLocaleString('es-AR')+' a $'+Math.round(m.precioARS/fct).toLocaleString('es-AR')+'.',
+          fix:'audFixSplit('+m.id+','+sp.n+','+sp.d+')',fixTxt:'Aplicar split'}); });
+  });
+  // 2) los avisos de siempre (Movimientos ⚠️)
+  var P={}; try{ P=movProblemas(); }catch(e){}
+  Object.keys(P).forEach(function(id){ var m=byId[id]; if(!m) return; P[id].forEach(function(t){
+    if(/^precio USD/.test(t)&&out.some(function(x){ return x.tipo==='split'&&x.m===m; })) return;
+    var dup=/^posible duplicado/.test(t);
+    push({k:'mp|'+id+'|'+t.slice(0,40),m:m,tipo:dup?'dup':'mp',txt:t[0].toUpperCase()+t.slice(1),fix:dup?'deleteMov('+id+')':null,fixTxt:dup?'Borrar':null}); }); });
+  // 3) sin tipo de cambio
+  ops.forEach(function(m){ if(m.ccl>0) return; var bo=(m.mercado==='BONOS'||m.mercado==='ON'||m.mercado==='FCI'),tc=bo?(getMEP(m.fecha)||getCCL(m.fecha)):getCCL(m.fecha);
+    push({k:'tc|'+m.id,m:m,tipo:'tc',txt:'Sin tipo de cambio guardado'+(tc?' (la tabla tiene '+(bo?'MEP':'CCL')+' $'+Math.round(tc).toLocaleString('es-AR')+' para ese día)':' y la tabla no tiene ese día: cargalo en $ Tipo de Cambio'),fix:tc?'audFixTC('+m.id+')':null,fixTxt:tc?'Completar':null}); });
+  // 4) precio contra la cotización de ese día (se arma con "Revisar a fondo")
+  (AUD.hist||[]).forEach(function(h){ var m=byId[h.id]; if(!m) return; if(out.some(function(x){ return x.m===m&&x.tipo==='split'; })) return;
+    push({k:'hist|'+h.id,m:m,tipo:'hist',txt:'Pagaste USD '+h.u.toFixed(h.u<10?3:2)+' por Cedear/acción y ese día cotizaba ~USD '+h.v.toFixed(h.v<10?3:2)+' ('+(h.r>=1?'+':'−')+Math.abs(Math.round((h.r-1)*100))+'%): ¿precio, cantidad o split?',fix:null}); });
+  // 5) tenencias con decimales en Cedears o acciones (en los splits la fracción se paga en efectivo)
+  try{ getPositions().forEach(function(p){ var s=getSector(p.ticker); if(s==='bonos'||s==='on'||s==='fci'||s==='cripto'||!(p.qty>0)) return; var fr=p.qty-Math.floor(p.qty);
+    if(fr>0.001&&fr<0.999) push({k:'dec|'+p.ticker+'|'+(Math.round(p.qty*1000)/1000),m:null,t:p.ticker,tipo:'dec',txt:p.ticker+': la tenencia queda con decimales ('+(Math.round(p.qty*1000)/1000).toLocaleString('es-AR')+'). En Cedears y acciones suele ser un split mal cargado o una cantidad tipeada mal; fijate cuántos figuran en el broker.',fix:null}); }); }catch(e){}
+  return out;
+}
+function audFixSplit(id,n,d){
+  var m=(movimientos||[]).find(function(x){ return x.id==id; }); if(!m) return; var f=d/n;
+  if(!confirm('Ajustar '+m.ticker+' del '+m.fecha+' por el split:\n\n'+m.qty+' a $'+m.precioARS+'  →  '+(Math.round(m.qty*f*1e6)/1e6)+' a $'+Math.round(m.precioARS/f*100)/100+'\n\nLo invertido no cambia. ¿Confirmás?')) return;
+  try{ papAgregar({k:'mov',acc:'editado',d:JSON.parse(JSON.stringify(m)),desc:'Antes de ajustar por split: '+m.ticker+' '+m.qty+' del '+m.fecha}); }catch(e){}
+  m.qty=Math.round(m.qty*f*1e6)/1e6; if(m.precioARS) m.precioARS=Math.round(m.precioARS/f*1e4)/1e4; if(m.precioUSD) m.precioUSD=m.precioUSD/f;
+  m.notas=(m.notas?m.notas+' · ':'')+'re-ajustado por split (auditor)'; _movProbCache=null; saveAndRender(); audRender();
+}
+function audFixTC(id){
+  var m=(movimientos||[]).find(function(x){ return x.id==id; }); if(!m) return; var bo=(m.mercado==='BONOS'||m.mercado==='ON'||m.mercado==='FCI'),tc=bo?(getMEP(m.fecha)||getCCL(m.fecha)):getCCL(m.fecha); if(!tc) return;
+  m.ccl=tc; if(m.precioARS>0){ var rt=getRatio(m.ticker)||1; m.precioUSD=Math.round(m.precioARS*rt/tc*1e6)/1e6; m.ratio=rt; }
+  _movProbCache=null; saveAndRender(); audRender();
+}
+async function audAFondo(){
+  if(AUD.busy) return; AUD.busy=true; AUD.abierto=true; audRender();
+  try{ await _audIgnSync();
+    var ops=_audOps().filter(function(m){ var s=getSector(m.ticker); return !m.divAcc&&s!=='bonos'&&s!=='on'&&s!=='fci'; });
+    var tks=[]; ops.forEach(function(m){ if(tks.indexOf(m.ticker)<0) tks.push(m.ticker); });
+    var res=[],i=0;
+    await Promise.all([0,1,2].map(async function(){ while(i<tks.length){ var t=tks[i++]; try{
+      var r=await _phSerie(t,getSector(t)); var S=(r&&r.ser)||[]; if(S.length<20) continue;
+      ops.filter(function(m){ return m.ticker===t; }).forEach(function(m){ var iso=_infISO(m.fecha); if(!iso||iso<S[0][0]) return;
+        var v=null; for(var j=S.length-1;j>=0;j--){ if(S[j][0]<=iso){ if((Date.parse(iso)-Date.parse(S[j][0]))/864e5<=5) v=S[j][1]; break; } }
+        var u=_audUnitCed(m); if(!(v>0)||!(u>0)) return; var q=u/v; if(q>1.5||q<0.67) res.push({id:m.id,u:u,v:v,r:q}); });
+    }catch(e){} } }));
+    AUD.hist=res;
+  }finally{ AUD.busy=false; audRender(); }
+}
+function audRender(){
+  try{ audBannerPort(); }catch(e){}
+  var pg=document.getElementById('page-movimientos'),wrap=document.getElementById('mov-wrap'); if(!pg||!wrap) return;
+  var el=document.getElementById('aud-card'); if(!el){ el=document.createElement('div'); el.id='aud-card'; var pb=document.getElementById('mov-prob'); wrap.parentNode.insertBefore(el,pb||wrap); }
+  var L=audItems(),esc=function(x){ return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); };
+  var ico={split:'✂️',dup:'👯',mp:'⚠️',tc:'💱',hist:'📉',dec:'🔢'};
+  var h='<div style="margin:6px 0 8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface)">'+
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer" onclick="AUD.abierto=!AUD.abierto;audRender()"><b style="font-size:.82rem">🩺 Auditor de movimientos</b>'+
+    (L.length?'<span style="color:var(--amber,#eab308);font-size:.74rem">'+L.length+' para revisar</span>':'<span style="color:var(--accent);font-size:.74rem">todo en orden ✓</span>')+
+    '<span class="arb-scan-sub" style="display:inline">'+(AUD.hist?'revisado a fondo contra la cotización de cada día':'"Revisar a fondo" compara cada compra con la cotización de ese día')+'</span>'+
+    '<span style="margin-left:auto;display:flex;gap:6px"><button class="btn btn-sm" onclick="event.stopPropagation();audAFondo()">'+(AUD.busy?'Revisando…':'🔎 Revisar a fondo')+'</button><span style="color:var(--text3)">'+(AUD.abierto?'▾':'▸')+'</span></span></div>';
+  if(AUD.abierto&&L.length){
+    h+='<table style="width:100%;margin-top:8px;font-size:.72rem;border-collapse:collapse">'+L.map(function(it){ var m=it.m;
+      return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 6px;white-space:nowrap">'+(ico[it.tipo]||'⚠️')+' <b>'+esc(m?m.ticker:it.t)+'</b>'+(m?' <span style="color:var(--text3)">'+esc(m.tipo)+' '+esc(m.fecha)+' · '+esc(m.qty)+'</span>':'')+'</td>'+
+        '<td style="padding:5px 6px;color:var(--text2);white-space:normal">'+esc(it.txt)+'</td>'+
+        '<td style="padding:5px 6px;white-space:nowrap;text-align:right">'+(it.fix?'<button class="btn btn-sm btn-a" onclick="'+it.fix+'">'+esc(it.fixTxt)+'</button> ':'')+(m?'<button class="btn btn-sm" onclick="movModalOpen('+m.id+')" title="Editar">✎</button> ':'')+
+        '<button class="btn btn-sm" onclick="audIgnorar(\''+esc(it.k).replace(/'/g,"\\'")+'\')" title="Está bien así: no mostrarlo más">Está bien</button></td></tr>'; }).join('')+'</table>';
+  }
+  el.innerHTML=h+'</div>';
+}
+// Aviso arriba del Portafolio cuando hay algo para revisar
+function audBannerPort(){
+  var pg=document.getElementById('page-portafolio'); if(!pg) return; var b=document.getElementById('aud-port');
+  var L=audItems().filter(function(x){ return x.tipo!=='mp'||!/fecha futura/.test(x.txt); });
+  var graves=L.filter(function(x){ return x.tipo==='split'||x.tipo==='hist'||x.tipo==='dec'||x.tipo==='dup'; });
+  if(!graves.length){ if(b) b.remove(); return; }
+  if(!b){ b=document.createElement('div'); b.id='aud-port'; pg.insertBefore(b,pg.firstChild); }
+  b.innerHTML='<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;padding:6px 12px;border:1px solid rgba(234,179,8,.4);background:rgba(234,179,8,.08);border-radius:8px;font-size:.74rem;color:var(--amber,#eab308)">🩺 <b>'+graves.length+' dato'+(graves.length>1?'s':'')+' de la cartera para revisar</b><span style="color:var(--text3)">'+graves.slice(0,3).map(function(x){ return (x.m?x.m.ticker:x.t); }).filter(function(v,i,a){ return a.indexOf(v)===i; }).join(', ')+'</span>'+
+    '<button class="btn btn-sm" style="margin-left:auto" onclick="AUD.abierto=true;showPage(\'movimientos\',document.querySelector(\'.nav-item[onclick*=&quot;movimientos&quot;]\'));setTimeout(function(){var c=document.getElementById(\'aud-card\');if(c)c.scrollIntoView({block:\'start\'});},200)">Ver en Movimientos</button></div>';
+}
+setTimeout(function(){ try{ _audIgnSync().then(audRender); }catch(e){} },9000);
