@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=395, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=396, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v396 | 2026-12-22 | 📺 Modo pantalla grande / TV: botón 📺 arriba (o ?tv en la URL). Rota solo entre Valor, Posiciones ganadoras (40 s, más que el resto), Subas y bajas del día, Mapa del día, Cobros y Mercado (riesgo país, CCL/MEP con brecha, inflación) y, en GDC, la Familia y una pantalla corta por cada cartera (Ana, Hilda, Juli, Omar) con sus ganadoras y su día. ← → cambia, espacio pausa, F pantalla completa, Esc sale. No deja que se apague la pantalla, refresca cotizaciones cada 5 min y respeta 👁.',
   'v395 | 2026-12-22 | 🩺 Auditor de movimientos (arriba de Movimientos): junta lo que puede estar mal cargado — compras anteriores a un split que quedaron con valores de antes del split (botón Aplicar split), duplicados (Borrar), ventas sin tenencia, precios raros, movimientos sin tipo de cambio (Completar) y tenencias con decimales en Cedears o acciones. "Revisar a fondo" compara cada compra con la cotización de ese día. "Está bien" lo saca de la lista (se guarda en la nube). Si hay algo serio, aviso arriba del Portafolio.',
   'v394 | 2026-12-18 | Alertas: el lector ya no corta palabras con tilde ("Cómo" daba "mo" → MO) y los mensajes promocionales del grupo (membresía, referidos, enlace, suscripción, descuento) se ignoran. Se borraron las dos alertas falsas de compra de MO (11/12 y 18/12) que salían de esa promo.',
   'v393 | 2026-12-17 | 📲 Alertas a mercado: se guarda el precio del mercado cuando llega la alerta (punta vendedora para comprar, compradora para vender) y se muestra en la columna Umbral con la aclaración "a mercado". Si al llegar todavía no había puntas, se completa apenas se cargan (solo el mismo día). En Ahora se ve cuánto se movió desde ese precio.',
@@ -15182,3 +15183,185 @@ function audBannerPort(){
     '<button class="btn btn-sm" style="margin-left:auto" onclick="AUD.abierto=true;showPage(\'movimientos\',document.querySelector(\'.nav-item[onclick*=&quot;movimientos&quot;]\'));setTimeout(function(){var c=document.getElementById(\'aud-card\');if(c)c.scrollIntoView({block:\'start\'});},200)">Ver en Movimientos</button></div>';
 }
 setTimeout(function(){ try{ _audIgnSync().then(audRender); }catch(e){} },9000);
+
+// ─── 📺 Modo pantalla grande / TV (v396) ─────────────────────────────────────
+// Se abre con ?tv en la URL o con el botón 📺. Rota solo: pantallas de esta cartera (Valor, Ganadoras —más tiempo—,
+// Subas y bajas del día, Mapa del día, Cobros, Mercado) y, en GDC, la Familia y una pantalla por cada otra cartera
+// (más cortas). ← → cambia, espacio pausa, Esc sale. Respeta 👁 (montos ocultos). Se redibuja con los datos vivos.
+var TV={on:false,i:0,t0:0,pausa:false,timer:null,fam:null,famTs:0,mkt:null,mktTs:0,lock:null,lista:[]};
+var TV_SEG={valor:20,ganadoras:40,dia:25,mapa:20,cobros:20,mercado:20,familia:15,persona:12};
+function _tvPriv(){ return typeof _portBlurred!=='undefined'&&_portBlurred; }
+function _tvU(v,d){ if(_tvPriv()) return '•••'; return (v||0).toLocaleString('es-AR',{maximumFractionDigits:d==null?0:d}); }
+function _tvPc(v,d){ if(v==null||!isFinite(v)) return '—'; return (v>=0?'+':'−')+Math.abs(v).toFixed(d==null?1:d).replace('.',',')+'%'; }
+function _tvCls(v){ return v>0.05?'tv-g':v<-0.05?'tv-r':'tv-mu'; }
+function _tvEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function _tvCss(){ if(document.getElementById('tv-css')) return; var st=document.createElement('style'); st.id='tv-css';
+  st.textContent='#tv{position:fixed;inset:0;z-index:2147483000;background:#070c18;color:#e8f0ff;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;padding:2.2vw 3vw;overflow:hidden;cursor:none}'+
+  '#tv .hd{display:flex;align-items:center;gap:1.4vw;font-family:var(--mono),monospace;color:#7a9cc5;font-size:1.1vw}#tv .ttl{color:#e8f0ff;font-weight:700;font-size:1.3vw;font-family:Inter,sans-serif}#tv .clk{margin-left:auto;color:#e8f0ff;font-size:1.7vw;font-weight:700}'+
+  '#tv .dots{display:flex;gap:.45vw}#tv .dots i{width:.65vw;height:.65vw;border-radius:50%;background:#1b2a45}#tv .dots i.on{background:#448aff}#tv .dots i.p{background:#2a3d62}'+
+  '#tv .bar{height:3px;background:#1b2a45;margin:1vw 0 1.6vw;border-radius:2px;overflow:hidden}#tv .bar i{display:block;height:100%;background:#448aff;width:0}'+
+  '#tv .sl{flex:1;position:relative;min-height:0}#tv .s{position:absolute;inset:0;display:flex;flex-direction:column;animation:tvIn .7s}@keyframes tvIn{from{opacity:0}to{opacity:1}}'+
+  '#tv .lbl{font-family:var(--mono),monospace;color:#4b6a92;text-transform:uppercase;letter-spacing:.12em;font-size:1vw}'+
+  '#tv .big{font-family:var(--mono),monospace;font-weight:800;font-size:8vw;line-height:1;margin:.6vw 0}#tv .row{display:flex;gap:3.5vw;align-items:flex-end;flex-wrap:wrap}'+
+  '#tv .kv b{display:block;font-family:var(--mono),monospace;font-size:3.2vw;font-weight:800}#tv .kv span{font-family:var(--mono),monospace;font-size:1.05vw;color:#7a9cc5}'+
+  '#tv .tv-g{color:#22c55e}#tv .tv-r{color:#ef4444}#tv .tv-mu{color:#7a9cc5}#tv .tv-a{color:#f59e0b}'+
+  '#tv .cols{display:grid;grid-template-columns:1fr 1fr;gap:3vw;flex:1;margin-top:1vw;min-height:0}'+
+  '#tv .li{display:flex;align-items:center;gap:1.2vw;padding:.75vw 0;border-top:1px solid #1b2a45;font-size:1.55vw}#tv .li:first-of-type{border-top:0}'+
+  '#tv .li .n{font-family:var(--mono),monospace;color:#4b6a92;width:2.6vw}#tv .li .m{margin-left:auto;font-family:var(--mono),monospace;font-weight:700}#tv .li .x{font-family:var(--mono),monospace;color:#7a9cc5;font-size:1.1vw;width:9vw;text-align:right}'+
+  '#tv .chip{font-family:var(--mono),monospace;font-size:.9vw;border:1px solid #1b2a45;border-radius:999px;padding:.1vw .7vw;color:#7a9cc5}'+
+  '#tv .tm{position:relative;flex:1;margin-top:1vw}#tv .tm div{position:absolute;border:2px solid #070c18;border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;font-family:var(--mono),monospace}#tv .tm small{opacity:.9}'+
+  '#tv .ft{font-family:var(--mono),monospace;font-size:.85vw;color:#4b6a92;margin-top:1vw;display:flex;gap:2vw}#tv .x-btn{position:absolute;top:1vw;right:1vw;opacity:0;cursor:pointer}#tv:hover .x-btn{opacity:.6}'+
+  '#tv .gbar{height:.5vw;border-radius:3px;background:#22c55e;opacity:.75}#tv table{border-collapse:collapse;width:100%;font-family:var(--mono),monospace}#tv td,#tv th{padding:.9vw 1vw;border-top:1px solid #1b2a45;font-size:1.6vw;text-align:right}#tv th{font-size:.9vw;color:#4b6a92;text-transform:uppercase;letter-spacing:.1em;border-top:0}#tv td:first-child,#tv th:first-child{text-align:left}';
+  document.head.appendChild(st); }
+function _tvRows(){ return (typeof NV_ROWS!=='undefined'?NV_ROWS:[]).filter(function(o){ return o&&o.usd>0; }); }
+function _tvDia(rows){ var g=0,b=0; rows.forEach(function(o){ if(o.ch!=null&&isFinite(o.ch)){ var b0=o.usd/(1+o.ch/100); g+=o.usd-b0; b+=b0; } }); return {g:g,p:b>0?g/b*100:null}; }
+// ── pantallas de esta cartera
+function _tvValor(){
+  var d=(typeof INF_LAST!=='undefined'&&INF_LAST)||{},rows=_tvRows(),tot=(d.totalVal||rows.reduce(function(s,o){ return s+o.usd; },0))+(d.liqTotalUSD||0),dia=_tvDia(rows);
+  var renta=null; try{ var cal=calcularCalendarioCobros(),lim=new Date(); lim.setFullYear(lim.getFullYear()+1); var L=lim.toISOString().slice(0,10),u=0; cal.items.forEach(function(it){ if(it.fecha<=L) u+=it.moneda==='USD'?it.total:it.total/(MEP_HOY||1); }); renta=u/12; }catch(e){}
+  var curva=''; try{ var bs=b100Serie(); if(bs&&bs.length>5){ var mn=Math.min.apply(null,bs.map(function(x){ return x[1]; })),mx=Math.max.apply(null,bs.map(function(x){ return x[1]; })),n=bs.length;
+    var pts=bs.map(function(x,i){ return (i/(n-1)*1000).toFixed(1)+','+(160-(x[1]-mn)/((mx-mn)||1)*140).toFixed(1); }).join(' ');
+    curva='<svg viewBox="0 0 1000 175" style="width:100%;margin-top:auto" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="#448aff" stroke-width="3.5"/><text x="0" y="172" fill="#4b6a92" font-size="15" font-family="monospace">'+bs[0][0].slice(0,7)+'</text><text x="1000" y="172" text-anchor="end" fill="#e8f0ff" font-size="15" font-family="monospace">base 100 → '+Math.round(bs[n-1][1])+'</text></svg>'; } }catch(e){}
+  return '<div class="lbl">Valor de la cartera</div><div class="big">USD '+_tvU(tot)+'</div>'+
+    '<div class="row" style="margin-top:1.5vw"><div class="kv"><b class="'+_tvCls(dia.g)+'">'+(_tvPriv()?'•••':(dia.g>=0?'+':'−')+_tvU(Math.abs(dia.g)))+'</b><span>hoy · '+_tvPc(dia.p,2)+'</span></div>'+
+    (d.rendPct!=null?'<div class="kv"><b class="'+_tvCls(d.rendPct)+'">'+_tvPc(d.rendPct)+'</b><span>en el período</span></div>':'')+
+    (renta?'<div class="kv"><b>'+_tvU(renta)+'</b><span>renta por mes (USD)</span></div>':'')+
+    '<div class="kv"><b>'+rows.length+'</b><span>posiciones</span></div></div>'+curva;
+}
+function _tvGanadoras(){
+  var rows=_tvRows(),G=rows.filter(function(o){ return o.d!=null&&isFinite(o.d)&&o.d>0; }).sort(function(a,b){ return b.d-a.d; }),top=G.slice(0,16),mx=top.length?top[0].d:1;
+  var gan=function(o){ return o.usd-o.usd/(1+o.d/100); };
+  var tg=G.reduce(function(s,o){ return s+gan(o); },0);
+  var li=function(o,i){ return '<div class="li"><span class="n">'+(i+1)+'</span><b>'+_tvEsc(o.t)+'</b><span style="flex:1;margin:0 1vw"><div class="gbar" style="width:'+Math.max(4,o.d/mx*100)+'%"></div></span><span class="x">+USD '+_tvU(gan(o))+'</span><span class="m tv-g">'+_tvPc(o.d,0)+'</span></div>'; };
+  var h=Math.ceil(top.length/2);
+  return '<div class="lbl">Posiciones ganadoras · resultado total contra tu precio promedio</div>'+
+    '<div class="row" style="margin:.8vw 0 1vw"><div class="kv"><b class="tv-g">'+G.length+' <span style="font-size:1.6vw;color:#7a9cc5">de '+rows.length+'</span></b><span>en ganancia</span></div><div class="kv"><b class="tv-g">+'+_tvU(tg)+'</b><span>USD que ganan entre todas</span></div></div>'+
+    '<div class="cols"><div>'+top.slice(0,h).map(li).join('')+'</div><div>'+top.slice(h).map(function(o,i){ return li(o,i+h); }).join('')+'</div></div>';
+}
+function _tvSubasBajas(){
+  var rows=_tvRows().filter(function(o){ return o.ch!=null&&isFinite(o.ch); }),dia=_tvDia(rows);
+  var up=rows.filter(function(o){ return o.ch>0; }).sort(function(a,b){ return b.ch-a.ch; }).slice(0,8),dn=rows.filter(function(o){ return o.ch<0; }).sort(function(a,b){ return a.ch-b.ch; }).slice(0,8);
+  var mov=function(o){ return o.usd-o.usd/(1+o.ch/100); };
+  var li=function(o){ var m=mov(o); return '<div class="li"><b>'+_tvEsc(o.t)+'</b><span class="x">'+(_tvPriv()?'':(m>=0?'+':'−')+'USD '+_tvU(Math.abs(m)))+'</span><span class="m '+_tvCls(o.ch)+'">'+_tvPc(o.ch,2)+'</span></div>'; };
+  return '<div class="row"><div class="kv"><div class="lbl">Hoy</div><b class="'+_tvCls(dia.g)+'">'+_tvPc(dia.p,2)+'</b><span>'+(_tvPriv()?'':(dia.g>=0?'+':'−')+'USD '+_tvU(Math.abs(dia.g)))+' · '+up.length+(up.length===8?'+':'')+' suben · '+dn.length+(dn.length===8?'+':'')+' bajan</span></div></div>'+
+    '<div class="cols" style="margin-top:1.4vw"><div><div class="lbl tv-g">▲ Lo que más sube</div>'+(up.map(li).join('')||'<div class="li tv-mu">—</div>')+'</div><div><div class="lbl tv-r">▼ Lo que más baja</div>'+(dn.map(li).join('')||'<div class="li tv-mu">—</div>')+'</div></div>';
+}
+function _tvMapa(){ return '<div class="lbl">Cómo se movió hoy · tamaño = peso en la cartera</div><div class="tm" id="tv-tm"></div>'; }
+function _tvMapaDibujar(rows){
+  var el=document.getElementById('tv-tm'); if(!el) return; var W=el.clientWidth,H=el.clientHeight,h='';
+  var D=(rows||_tvRows()).slice().sort(function(a,b){ return b.usd-a.usd; }).slice(0,30).map(function(o){ return [o.t,o.usd,o.ch==null?0:o.ch]; });
+  var col=function(c){ var k=Math.min(Math.abs(c)/3,1); return c>0.05?'rgba(34,197,94,'+(.25+.6*k)+')':c<-0.05?'rgba(239,68,68,'+(.25+.6*k)+')':'#1b2a45'; };
+  function lay(it,x,y,w,hh){ if(!it.length) return; if(it.length===1){ var a=it[0],fs=Math.max(10,Math.min(w,hh)/4.5); h+='<div style="left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+hh+'px;background:'+col(a[2])+'"><b style="font-size:'+fs+'px">'+_tvEsc(a[0])+'</b><small style="font-size:'+Math.max(9,fs*.6)+'px">'+_tvPc(a[2],2)+'</small></div>'; return; }
+    var tot=it.reduce(function(s,i){ return s+i[1]; },0),acc=0,k=0; while(k<it.length-1&&acc+it[k][1]<tot/2){ acc+=it[k][1]; k++; } if(k===0){ acc=it[0][1]; k=1; }
+    var A=it.slice(0,k),B=it.slice(k),f=acc/tot; if(w>=hh){ lay(A,x,y,w*f,hh); lay(B,x+w*f,y,w*(1-f),hh); } else { lay(A,x,y,w,hh*f); lay(B,x,y+hh*f,w,hh*(1-f)); } }
+  lay(D,0,0,W,H); el.innerHTML=h;
+}
+function _tvCobros(){
+  var cal; try{ cal=calcularCalendarioCobros(); }catch(e){ cal={items:[]}; }
+  var prox=cal.items.slice(0,7),anio={};
+  cal.items.forEach(function(it){ var y=it.fecha.slice(0,4),u=it.moneda==='USD'?it.total:it.total/(MEP_HOY||1),a=anio[y]||(anio[y]={r:0,a:0}); var f=it.total>0?u/it.total:0; a.r+=it.renta*f; a.a+=it.amort*f; });
+  var ys=Object.keys(anio).sort().slice(0,12),mx=Math.max.apply(null,ys.map(function(y){ return anio[y].r+anio[y].a; }).concat([1]));
+  var bars=ys.map(function(y,i){ var a=anio[y],x=20+i*48,hr=a.r/mx*230,ha=a.a/mx*230; return '<rect x="'+x+'" y="'+(250-hr)+'" width="34" height="'+hr+'" fill="#448aff"/><rect x="'+x+'" y="'+(250-hr-ha)+'" width="34" height="'+ha+'" fill="#f59e0b"/><text x="'+(x+17)+'" y="272" text-anchor="middle" fill="#4b6a92" font-size="15" font-family="monospace">'+y.slice(2)+'</text>'; }).join('');
+  return '<div class="cols"><div><div class="lbl">Próximos cobros</div>'+(prox.map(function(it){ return '<div class="li"><span class="n" style="width:6vw">'+it.fecha.slice(8,10)+'/'+it.fecha.slice(5,7)+'</span><b>'+_tvEsc(it.ticker)+'</b><span class="chip">'+(it.amort>0&&it.renta>0?'renta + amort.':it.amort>0?'amortización':'renta')+'</span><span class="m">'+(it.moneda==='USD'?'USD ':'$ ')+_tvU(it.total)+'</span></div>'; }).join('')||'<div class="li tv-mu">Sin cobros cargados</div>')+'</div>'+
+    '<div><div class="lbl">Lo que vuelve por año (USD) · <span style="color:#448aff">renta</span> · <span style="color:#f59e0b">capital</span></div><svg viewBox="0 0 600 280" style="width:100%;margin-top:1vw">'+bars+'</svg></div></div>';
+}
+function _tvMercado(){
+  var m=TV.mkt||{},br=(CCL_HOY>0&&MEP_HOY>0)?(CCL_HOY/MEP_HOY-1)*100:null;
+  return '<div class="row" style="gap:5vw"><div class="kv"><div class="lbl">Riesgo país</div><b>'+(m.rp!=null?Math.round(m.rp):'—')+'</b><span>'+(m.rpF?'al '+_tvEsc(m.rpF):'')+'</span></div>'+
+    '<div class="kv"><div class="lbl">Dólar CCL</div><b>$ '+Math.round(CCL_HOY||0).toLocaleString('es-AR')+'</b><span>MEP $ '+Math.round(MEP_HOY||0).toLocaleString('es-AR')+(br!=null?' · brecha '+br.toFixed(2).replace('.',',')+'%':'')+'</span></div>'+
+    (m.inf!=null?'<div class="kv"><div class="lbl">Inflación '+_tvEsc(m.infM||'')+'</div><b>'+m.inf.toFixed(1).replace('.',',')+'%</b><span>último dato mensual</span></div>':'')+'</div>'+
+    '<div class="lbl" style="margin-top:3vw">Mercado de hoy en tu cartera</div>'+(function(){ var rows=_tvRows().filter(function(o){ return o.ch!=null; }),G={}; rows.forEach(function(o){ var k=o.rv?'Renta variable':'Renta fija'; var g=G[k]||(G[k]={v:0,b:0}); g.v+=o.usd; g.b+=o.usd/(1+o.ch/100); });
+      return '<div class="row" style="margin-top:1vw">'+Object.keys(G).map(function(k){ var p=(G[k].v/G[k].b-1)*100; return '<div class="kv"><b class="'+_tvCls(p)+'">'+_tvPc(p,2)+'</b><span>'+k+'</span></div>'; }).join('')+'</div>'; })();
+}
+// ── familia (solo donde hay otras carteras para leer: GDC)
+async function _tvFamCargar(){
+  if(Date.now()-TV.famTs<10*60000&&TV.fam) return; TV.famTs=Date.now();
+  if(typeof SYNC_OTHERS==='undefined'||!SYNC_OTHERS.length) return;
+  var out=await Promise.all(SYNC_OTHERS.map(async function(o){ try{ var d=await _sbGetOther(o.url,o.key,'resumen_familia'); if(!d||!d.carteras||!d.carteras.principal) return null;
+    var c=d.carteras.principal,pos=(c.pos||[]).filter(function(p){ return p.v>0; }),liq=(d.liq&&d.liq.totalUSD)||0,g=0,b=0;
+    pos.forEach(function(p){ if(p.ch!=null&&isFinite(p.ch)){ var b0=p.v/(1+p.ch/100); g+=p.v-b0; b+=b0; } });
+    return {n:o.name,val:(c.totalVal||0)+liq,rend:d.rend!=null?d.rend:c.rend,hoyG:g,hoyP:b>0?g/b*100:null,pos:pos,ts:d.ts}; }catch(e){ return null; } }));
+  TV.fam=out.filter(Boolean); TV.fam.sort(function(a,b){ return b.val-a.val; });
+}
+function _tvFamilia(){
+  var d=(typeof INF_LAST!=='undefined'&&INF_LAST)||{},rows=_tvRows(),yo={n:(CFG&&CFG.nombre)||'GDC',val:(d.totalVal||0)+(d.liqTotalUSD||0),rend:d.rendPct,hoyG:_tvDia(rows).g,hoyP:_tvDia(rows).p};
+  var L=[yo].concat(TV.fam||[]),tot=L.reduce(function(s,x){ return s+x.val; },0);
+  return '<div class="lbl">La familia · carteras administradas</div><div class="big" style="font-size:5.5vw">USD '+_tvU(tot)+'</div>'+
+    '<table style="margin-top:1.5vw"><tr><th>Cartera</th><th>Valor USD</th><th>Hoy</th><th>En el período</th><th>Actualizada</th></tr>'+L.map(function(x){ return '<tr><td><b>'+_tvEsc(x.n)+'</b></td><td>'+_tvU(x.val)+'</td><td class="'+_tvCls(x.hoyP)+'">'+_tvPc(x.hoyP,2)+'</td><td class="'+_tvCls(x.rend)+'">'+_tvPc(x.rend)+'</td><td class="tv-mu" style="font-size:1.1vw">'+(x.ts?new Date(x.ts).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'ahora')+'</td></tr>'; }).join('')+'</table>';
+}
+function _tvPersona(x){
+  var G=x.pos.filter(function(p){ return p.pnl!=null&&isFinite(p.pnl)&&p.pnl>0; }).sort(function(a,b){ return b.pnl-a.pnl; });
+  var ch=x.pos.filter(function(p){ return p.ch!=null&&isFinite(p.ch); }),up=ch.slice().sort(function(a,b){ return b.ch-a.ch; }).slice(0,4).filter(function(p){ return p.ch>0; }),dn=ch.slice().sort(function(a,b){ return a.ch-b.ch; }).slice(0,4).filter(function(p){ return p.ch<0; });
+  var li=function(p,v,cls,d){ return '<div class="li"><b>'+_tvEsc(p.t)+'</b><span class="m '+cls+'">'+_tvPc(v,d)+'</span></div>'; };
+  return '<div class="lbl">Cartera de '+_tvEsc(x.n)+'</div><div class="row" style="margin:.6vw 0 1.2vw"><div class="kv"><b style="font-size:4.5vw">USD '+_tvU(x.val)+'</b><span>valor</span></div><div class="kv"><b class="'+_tvCls(x.hoyP)+'">'+_tvPc(x.hoyP,2)+'</b><span>hoy</span></div><div class="kv"><b class="'+_tvCls(x.rend)+'">'+_tvPc(x.rend)+'</b><span>en el período</span></div><div class="kv"><b class="tv-g">'+G.length+' <span style="font-size:1.4vw;color:#7a9cc5">de '+x.pos.length+'</span></b><span>en ganancia</span></div></div>'+
+    '<div class="cols"><div><div class="lbl">Más ganadoras</div>'+G.slice(0,6).map(function(p){ return li(p,p.pnl,'tv-g',0); }).join('')+'</div><div><div class="lbl">Hoy</div>'+up.map(function(p){ return li(p,p.ch,'tv-g',2); }).join('')+dn.map(function(p){ return li(p,p.ch,'tv-r',2); }).join('')+'</div></div>';
+}
+// ── motor
+function _tvArmarLista(){
+  var L=[{k:'valor',n:'Valor',f:_tvValor},{k:'ganadoras',n:'Ganadoras',f:_tvGanadoras},{k:'dia',n:'Subas y bajas del día',f:_tvSubasBajas},{k:'mapa',n:'Mapa del día',f:_tvMapa,post:function(){ _tvMapaDibujar(); }},{k:'cobros',n:'Cobros',f:_tvCobros},{k:'mercado',n:'Mercado',f:_tvMercado}];
+  if(TV.fam&&TV.fam.length){ L.push({k:'familia',n:'Familia',f:_tvFamilia,p:1}); TV.fam.forEach(function(x){ L.push({k:'persona',n:x.n,f:function(){ return _tvPersona(x); },p:1}); }); }
+  TV.lista=L;
+}
+function _tvSeg(s){ return (TV_SEG[s.k]||20)*1000; }
+function tvMostrar(i){
+  if(!TV.on) return; _tvArmarLista(); var L=TV.lista; TV.i=((i%L.length)+L.length)%L.length; var s=L[TV.i];
+  var sl=document.getElementById('tv-sl'); if(!sl) return;
+  var html=''; try{ html=s.f(); }catch(e){ console.warn('tv',s.k,e); html='<div class="lbl">'+_tvEsc(s.n)+'</div><div class="tv-mu" style="font-size:2vw;margin-top:2vw">Sin datos todavía…</div>'; }
+  sl.innerHTML='<div class="s">'+html+'</div>'; if(s.post) setTimeout(s.post,30);
+  document.getElementById('tv-nm').textContent=s.n+(s.p?' · familia':'');
+  document.getElementById('tv-dots').innerHTML=L.map(function(x,k){ return '<i class="'+(k===TV.i?'on':x.p?'p':'')+'"></i>'; }).join('');
+  TV.t0=Date.now();
+}
+async function _tvMktCargar(){
+  if(Date.now()-TV.mktTs<30*60000&&TV.mkt) return; TV.mktTs=Date.now(); var m={};
+  try{ var r=await fetchWithTimeout('https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo',{},8000); if(r.ok){ var j=await r.json(); m.rp=+j.valor; m.rpF=String(j.fecha||'').split('-').reverse().join('/'); } }catch(e){}
+  try{ var r2=await fetchWithTimeout('https://api.argentinadatos.com/v1/finanzas/indices/inflacion',{},8000); if(r2.ok){ var a=await r2.json(); var u=a[a.length-1]; m.inf=+u.valor; m.infM=new Date(u.fecha+'T12:00:00').toLocaleDateString('es-AR',{month:'long'}); } }catch(e){}
+  TV.mkt=m;
+}
+function tvAbrir(){
+  if(TV.on) return; _tvCss(); TV.on=true; TV.pausa=false;
+  var d=document.createElement('div'); d.id='tv';
+  d.innerHTML='<div class="hd"><span class="ttl">📺 Inversiones · '+_tvEsc((CFG&&CFG.nombre)||'')+'</span><span id="tv-nm"></span><div class="dots" id="tv-dots"></div><span class="clk" id="tv-clk"></span></div><div class="bar"><i id="tv-pb"></i></div><div class="sl" id="tv-sl"></div>'+
+    '<div class="ft"><span id="tv-upd"></span><span>← → cambiar · espacio pausa · Esc salir · F pantalla completa</span><span id="tv-pz"></span></div><button class="btn btn-sm x-btn" onclick="tvCerrar()">✕ Salir</button>';
+  document.body.appendChild(d);
+  try{ if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){}); }catch(e){}
+  try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ TV.lock=l; }).catch(function(){}); }catch(e){}
+  tvMostrar(0); _tvMktCargar(); _tvFamCargar().then(function(){ if(TV.on) _tvArmarLista(); });
+  TV.timer=setInterval(function(){
+    var c=document.getElementById('tv-clk'); if(!c){ clearInterval(TV.timer); return; }
+    c.textContent=new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+    var u=document.getElementById('tv-upd'),lu=document.getElementById('lupd'); if(u&&lu) u.textContent=lu.textContent;
+    document.getElementById('tv-pz').textContent=TV.pausa?'⏸ en pausa':'';
+    var s=TV.lista[TV.i]; if(!s) return; var p=(Date.now()-TV.t0)/_tvSeg(s);
+    if(TV.pausa){ TV.t0=Date.now()-p*_tvSeg(s); return; }
+    document.getElementById('tv-pb').style.width=Math.min(p*100,100)+'%';
+    if(p>=1){ if(TV.i===TV.lista.length-1){ _tvMktCargar(); _tvFamCargar(); } tvMostrar(TV.i+1); }
+  },200);
+  // refresco de cotizaciones cada 5 min (la app ya lo hace en horario de mercado; esto lo asegura con la tele prendida)
+  TV.refresh=setInterval(function(){ try{ if(typeof fetchAllQuotes==='function') fetchAllQuotes(); }catch(e){} },5*60000);
+  document.addEventListener('keydown',_tvKey);
+  document.addEventListener('visibilitychange',_tvVis);
+}
+function _tvVis(){ try{ if(TV.on&&document.visibilityState==='visible'&&navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ TV.lock=l; }).catch(function(){}); }catch(e){} }
+function _tvKey(e){
+  if(!TV.on) return;
+  if(e.key==='ArrowRight'){ tvMostrar(TV.i+1); e.preventDefault(); }
+  else if(e.key==='ArrowLeft'){ tvMostrar(TV.i-1); e.preventDefault(); }
+  else if(e.key===' '){ TV.pausa=!TV.pausa; e.preventDefault(); }
+  else if(e.key==='Escape'){ tvCerrar(); }
+  else if(e.key==='f'||e.key==='F'){ try{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(); }catch(er){} }
+}
+function tvCerrar(){
+  TV.on=false; clearInterval(TV.timer); clearInterval(TV.refresh); var d=document.getElementById('tv'); if(d) d.remove();
+  document.removeEventListener('keydown',_tvKey); document.removeEventListener('visibilitychange',_tvVis);
+  try{ if(TV.lock) TV.lock.release(); }catch(e){} try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+  try{ var u=new URL(location.href); if(u.searchParams.has('tv')){ u.searchParams.delete('tv'); history.replaceState(null,'',u.toString()); } }catch(e){}
+}
+window.addEventListener('resize',function(){ if(TV.on&&TV.lista[TV.i]&&TV.lista[TV.i].k==='mapa') _tvMapaDibujar(); });
+(function _tvBoot(n){ setTimeout(function(){
+  var sb=document.getElementById('sync-btn'),hr=sb?sb.parentNode:document.querySelector('.hright');
+  if(hr&&!document.getElementById('tv-btn')){ var b=document.createElement('button'); b.id='tv-btn'; b.className='btn'; b.title='Modo pantalla grande / TV'; b.textContent='📺'; b.onclick=tvAbrir; b.style.cssText='padding:0 9px;font-size:.85rem'; hr.insertBefore(b,sb||hr.firstChild); }
+  var quiere=/[?&]tv(\b|=|&|$)/.test(location.search);
+  if(quiere&&!TV.on){ if(typeof _gdcInitDone!=='undefined'&&_gdcInitDone&&typeof NV_ROWS!=='undefined'&&NV_ROWS.length) tvAbrir(); else if(n<120) _tvBoot(n+1); }
+  else if(!hr&&n<40) _tvBoot(n+1);
+}, n?1000:1500); })(0);
