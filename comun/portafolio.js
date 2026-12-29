@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=396, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=397, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v397 | 2026-12-29 | Flujos nuevos: bono BDC33 (Títulos de Deuda CABA Serie 13, USD cable 7,8%, ley NY, vence 26/11/2033) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar BC33D en dólares se registra sobre BDC33. GD38 y AE38 con su flujo de renta y amortización separadas, para cobros y 📅 Flujos.',
   'v396 | 2026-12-22 | 📺 Modo pantalla grande / TV: botón 📺 arriba (o ?tv en la URL). Rota solo entre Valor, Posiciones ganadoras (40 s, más que el resto), Subas y bajas del día, Mapa del día, Cobros y Mercado (riesgo país, CCL/MEP con brecha, inflación) y, en GDC, la Familia y una pantalla corta por cada cartera (Ana, Hilda, Juli, Omar) con sus ganadoras y su día. ← → cambia, espacio pausa, F pantalla completa, Esc sale. No deja que se apague la pantalla, refresca cotizaciones cada 5 min y respeta 👁.',
   'v395 | 2026-12-22 | 🩺 Auditor de movimientos (arriba de Movimientos): junta lo que puede estar mal cargado — compras anteriores a un split que quedaron con valores de antes del split (botón Aplicar split), duplicados (Borrar), ventas sin tenencia, precios raros, movimientos sin tipo de cambio (Completar) y tenencias con decimales en Cedears o acciones. "Revisar a fondo" compara cada compra con la cotización de ese día. "Está bien" lo saca de la lista (se guarda en la nube). Si hay algo serio, aviso arriba del Portafolio.',
   'v394 | 2026-12-18 | Alertas: el lector ya no corta palabras con tilde ("Cómo" daba "mo" → MO) y los mensajes promocionales del grupo (membresía, referidos, enlace, suscripción, descuento) se ignoran. Se borraron las dos alertas falsas de compra de MO (11/12 y 18/12) que salían de esa promo.',
@@ -737,7 +738,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
-  'BC37D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','AL30':'bonos','AL30D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
+  'BC37D':'bonos','BDC33':'bonos','BC33D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','AL30':'bonos','AL30D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
   'CLSIO':'on','CICAO':'on','PLC7O':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
@@ -807,12 +808,12 @@ function _xirrCalc(precio,flujos){
   }
   return (lo+hi)/2;
 }
-var FLUJOS_ALIAS={'AO29C':'AO29','AO29D':'AO29'};
+var FLUJOS_ALIAS={'AO29C':'AO29','AO29D':'AO29','BC33D':'BDC33','BDC3D':'BDC33','GD38C':'GD38'};
 function flujoBase(t){if(FLUJOS_BONOS[t])return t;var b=FLUJOS_ALIAS[t]||(isBonoUSDDirecto(t)?t.slice(0,-1):null);return b&&FLUJOS_BONOS[b]?b:null;}
 function flujoDe(t){var b=flujoBase(t);return b?FLUJOS_BONOS[b]:null;}
 // Bonos que pagan en dólar cable (CCL): ley Nueva York (Provincia de Buenos Aires 2037 y Globales). Su precio en pesos
 // se pasa a dólares con el CCL (no con el MEP), así la TIR incluye la brecha CCL/MEP que cobrás en cada pago.
-var BONOS_CABLE=new Set(['PLC7O','BC37D','BB37D','NDG34','CO35','VSCXO','GD29','GD30','GD35','GD38','GD41','GD46']);
+var BONOS_CABLE=new Set(['BDC33','PLC7O','BC37D','BB37D','NDG34','CO35','VSCXO','GD29','GD30','GD35','GD38','GD41','GD46']);
 function esBonoCable(t){var b=(typeof flujoBase==='function'&&flujoBase(t))||t;return BONOS_CABLE.has(t)||BONOS_CABLE.has(b);}
 function calcularTIRReal(ticker){
   var tabla=flujoDe(ticker);
