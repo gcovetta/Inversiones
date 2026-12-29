@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=399, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=400, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v400 | 2026-12-29 | Comprar/Vender: AO27, AO28 y AO29 (y sus especies D y C) quedan fijos como Bonos. Además, al confirmar, si el ticker es un bono u ON según la tabla de BYMA o tiene flujo cargado, el mercado se corrige solo aunque no hayas esperado a que se detecte.',
   'v399 | 2026-12-29 | Arreglo: vender un lote puntual que (después de ventas anteriores a promedio) tenía menos nominales que la venta dejaba la diferencia sin descontar de la tenencia (AO29 quedaba con 5,854 de más). Ahora lo que falta se toma de las otras compras abiertas, de la más vieja a la más nueva.',
   'v398 | 2026-12-29 | ⇔ Comparación: lee el nuevo export de cartera de Veta (hoja Inversiones con Tipo, Especie, Denominación, Liquidado, Por liquidar y Total). Toma el Total, que incluye lo que está por liquidar, y las filas de Moneda (dólares y pesos) como liquidez. El formato anterior sigue funcionando.',
   'v397 | 2026-12-29 | Flujos nuevos: bono BDC33 (Títulos de Deuda CABA Serie 13, USD cable 7,8%, ley NY, vence 26/11/2033) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar BC33D en dólares se registra sobre BDC33. GD38 y AE38 con su flujo de renta y amortización separadas, para cobros y 📅 Flujos.',
@@ -740,7 +741,7 @@ function getRatio(ticker){return RATIOS_TABLE[BYMA_TO_NYSE[ticker]||ticker]||1;}
 
 var SECTOR_MAP = {
   'A3':'argentina','AGRO':'argentina','BHIP':'argentina','BIOX':'argentina','BOLT':'argentina','CADO':'argentina','CAPX':'argentina','CARC':'argentina','CECO2':'argentina','CELU':'argentina','COME':'argentina','CTIO':'argentina','DGCE':'argentina','EDN':'argentina','FERR':'argentina','FIPL':'argentina','GLOB':'argentina','HARG':'argentina','LONG':'argentina','METR':'argentina','MIRG':'argentina','MOLI':'argentina','OEST':'argentina','PATA':'argentina','TXAR':'argentina','ALUA':'argentina','TGSU2':'argentina',
-  'BC37D':'bonos','BDC33':'bonos','BC33D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','AL30':'bonos','AL30D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
+  'AO27':'bonos','AO28':'bonos','AO29':'bonos','AO27D':'bonos','AO28D':'bonos','AO29D':'bonos','AO28C':'bonos','AO29C':'bonos','BC37D':'bonos','BDC33':'bonos','BC33D':'bonos','CO35':'bonos','NDG34':'bonos','AL41':'bonos','GD35':'bonos','AL30':'bonos','AL30D':'bonos','BB37D':'bonos','BB7DD':'bonos','BC7DD':'bonos','CUAP':'bonos','DICP':'bonos','ERF25':'bonos','GD29':'bonos','GD38':'bonos','GD41':'bonos','PARP':'bonos','PBY26':'bonos','SA24D':'bonos','TVPA':'bonos','TX31':'bonos','TZXM7':'bonos','TZXS7':'bonos','TZXS8':'bonos','TZX28':'bonos',
   'CLSIO':'on','CICAO':'on','PLC7O':'on','VSCXO':'on','DNC3O':'on','MR37O':'on','LECAO':'on','LECHO':'on','MR36O':'on','MRCAO':'on','MRCPO':'on','MRCZO':'on','SNEAO':'on','TZV26':'on','TZV27':'on',
   'ADBE':'nyse','AMZN':'nyse','AVGO':'nyse','CRM':'nyse','DOCU':'nyse','FSLR':'nyse','HOG':'nyse','LAC':'nyse','META':'nyse','MSFT':'nyse','NFLX':'nyse','NKE':'nyse','NVDA':'nyse','TEAM':'nyse','UBER':'nyse','UNH':'nyse','UPST':'nyse','CCL':'nyse','LVS':'nyse','MCD':'nyse','ARCO':'nyse',
   'DEO':'europa','SPOT':'europa','STLA':'europa',
@@ -14296,6 +14297,8 @@ function dnRender(){
 
 // ─── Bonos/ON cargados con otro mercado (p. ej. BB37D como NYSE): se fuerza el mercado al guardar y se reparan al abrir ───
 function _mktBonoForzar(t,sel){var v=sel?sel.value:'',s=SECTOR_MAP[t],q=s==='bonos'?'BONOS':s==='on'?'ON':null;
+  // si no está en la tabla: BYMA (listas ya bajadas) o que tenga flujo de fondos cargado (v400)
+  if(!q){try{if(_MKT_LISTAS){if(_MKT_LISTAS.bonos[t])q='BONOS';else if(_MKT_LISTAS.on[t])q='ON';}}catch(e){}if(!q&&typeof flujoBase==='function'&&flujoBase(t))q=/O$/.test(t)?'ON':'BONOS';}
   if(q&&v!==q&&v!=='FCI'){if(sel){sel.value=q;try{sel.dispatchEvent(new Event('change'));}catch(e){}try{_mktHint(sel,'✓ '+t+' es '+(q==='ON'?'una ON':'un bono')+': se guarda como '+(q==='ON'?'ON':'Bonos')+' (precio por 100 nominales)',true);}catch(e){}}return q;}
   return v;}
 function _movRepararBonos(){var cambio=false,M=movimientos||[];
