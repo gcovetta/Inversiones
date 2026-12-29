@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=397, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=398, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v398 | 2026-12-29 | ⇔ Comparación: lee el nuevo export de cartera de Veta (hoja Inversiones con Tipo, Especie, Denominación, Liquidado, Por liquidar y Total). Toma el Total, que incluye lo que está por liquidar, y las filas de Moneda (dólares y pesos) como liquidez. El formato anterior sigue funcionando.',
   'v397 | 2026-12-29 | Flujos nuevos: bono BDC33 (Títulos de Deuda CABA Serie 13, USD cable 7,8%, ley NY, vence 26/11/2033) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar BC33D en dólares se registra sobre BDC33. GD38 y AE38 con su flujo de renta y amortización separadas, para cobros y 📅 Flujos.',
   'v396 | 2026-12-22 | 📺 Modo pantalla grande / TV: botón 📺 arriba (o ?tv en la URL). Rota solo entre Valor, Posiciones ganadoras (40 s, más que el resto), Subas y bajas del día, Mapa del día, Cobros y Mercado (riesgo país, CCL/MEP con brecha, inflación) y, en GDC, la Familia y una pantalla corta por cada cartera (Ana, Hilda, Juli, Omar) con sus ganadoras y su día. ← → cambia, espacio pausa, F pantalla completa, Esc sale. No deja que se apague la pantalla, refresca cotizaciones cada 5 min y respeta 👁.',
   'v395 | 2026-12-22 | 🩺 Auditor de movimientos (arriba de Movimientos): junta lo que puede estar mal cargado — compras anteriores a un split que quedaron con valores de antes del split (botón Aplicar split), duplicados (Borrar), ventas sin tenencia, precios raros, movimientos sin tipo de cambio (Completar) y tenencias con decimales en Cedears o acciones. "Revisar a fondo" compara cada compra con la cotización de ese día. "Está bien" lo saca de la lista (se guarda en la nube). Si hay algo serio, aviso arriba del Portafolio.',
@@ -4222,6 +4223,7 @@ function cmpParseRows(ab){
 }
 function cmpParseArgNum(s){
   if(s==null)return NaN;
+  if(typeof s==='number')return s;
   var t=String(s).replace(/US\$|\$|\s/g,'').trim();
   if(!t)return NaN;
   t=t.replace(/\./g,'').replace(',','.');
@@ -4237,18 +4239,27 @@ function cmpReadVetaWorkbook(ab){
   var invName=cmpFindSheetName(wb,/inversiones/i);
   if(!invName)return null;
   var invRows=XLSX.utils.sheet_to_json(wb.Sheets[invName],{header:1,defval:''});
-  var hdrIdx=invRows.findIndex(function(r){return r.some(function(c){var n=cmpNorm(c);return n==='codigo'||n==='tituloespecie';});});
-  var map={},nombres={};
+  // sin tildes ni espacios: 'Denominación' → 'denominacion', 'Título Especie' → 'tituloespecie'
+  var K=function(c){return cmpNorm(c).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'');};
+  var hdrIdx=invRows.findIndex(function(r){return r.some(function(c){var n=K(c);return n==='codigo'||n==='tituloespecie'||n==='especie';})&&r.some(function(c){return K(c)==='total';});});
+  var map={},nombres={},liqInv={ars:0,usd:0,usdc:0,hay:false};
   if(hdrIdx>=0){
-    var hdr=invRows[hdrIdx].map(cmpNorm);
+    var hdr=invRows[hdrIdx].map(K);
     var tCol=hdr.indexOf('codigo');
     if(tCol<0)tCol=hdr.indexOf('tituloespecie');
+    if(tCol<0)tCol=hdr.indexOf('especie');
     var dCol=hdr.indexOf('denominacion');
     if(dCol<0)dCol=hdr.indexOf('descripcionespecie');
     var totCol=hdr.indexOf('total');
     var tipoCol=hdr.indexOf('tipoespecie');
+    if(tipoCol<0)tipoCol=hdr.indexOf('tipo');
     invRows.slice(hdrIdx+1).forEach(function(r){
-      if(tipoCol>=0&&cmpNorm(r[tipoCol])==='moneda')return;
+      // formato nuevo (v398): las filas de Moneda son la liquidez (DOLARES USA, PESOS…)
+      if(tipoCol>=0&&K(r[tipoCol])==='moneda'){
+        var den=K(r[dCol]),vm=cmpParseArgNum(r[totCol]);
+        if(!isNaN(vm)){ liqInv.hay=true; if(/cable|usdc/.test(den))liqInv.usdc+=vm; else if(/dolar|usd/.test(den))liqInv.usd+=vm; else if(/peso|ars/.test(den))liqInv.ars+=vm; }
+        return;
+      }
       var ticker=String(r[tCol]||'').trim().toUpperCase();
       if(!ticker)return;
       var q=cmpParseArgNum(r[totCol]);
@@ -4259,6 +4270,7 @@ function cmpReadVetaWorkbook(ab){
     });
   }
   var liq={ars:0,usd:0,usdc:0};
+  if(liqInv.hay){liq.ars=liqInv.ars;liq.usd=liqInv.usd;liq.usdc=liqInv.usdc;}
   var liqName=cmpFindSheetName(wb,/liquidez/i);
   if(liqName){
     var liqRows=XLSX.utils.sheet_to_json(wb.Sheets[liqName],{header:1,defval:''});
