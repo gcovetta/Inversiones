@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=398, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=399, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v399 | 2026-12-29 | Arreglo: vender un lote puntual que (después de ventas anteriores a promedio) tenía menos nominales que la venta dejaba la diferencia sin descontar de la tenencia (AO29 quedaba con 5,854 de más). Ahora lo que falta se toma de las otras compras abiertas, de la más vieja a la más nueva.',
   'v398 | 2026-12-29 | ⇔ Comparación: lee el nuevo export de cartera de Veta (hoja Inversiones con Tipo, Especie, Denominación, Liquidado, Por liquidar y Total). Toma el Total, que incluye lo que está por liquidar, y las filas de Moneda (dólares y pesos) como liquidez. El formato anterior sigue funcionando.',
   'v397 | 2026-12-29 | Flujos nuevos: bono BDC33 (Títulos de Deuda CABA Serie 13, USD cable 7,8%, ley NY, vence 26/11/2033) con su flujo de cupones y amortización en las 5 carteras: aparece en 📅 Flujos, próximos cobros y TIR. Cargar BC33D en dólares se registra sobre BDC33. GD38 y AE38 con su flujo de renta y amortización separadas, para cobros y 📅 Flujos.',
   'v396 | 2026-12-22 | 📺 Modo pantalla grande / TV: botón 📺 arriba (o ?tv en la URL). Rota solo entre Valor, Posiciones ganadoras (40 s, más que el resto), Subas y bajas del día, Mapa del día, Cobros y Mercado (riesgo país, CCL/MEP con brecha, inflación) y, en GDC, la Familia y una pantalla corta por cada cartera (Ana, Hilda, Juli, Omar) con sus ganadoras y su día. ← → cambia, espacio pausa, F pantalla completa, Esc sale. No deja que se apague la pantalla, refresca cotizaciones cada 5 min y respeta 👁.',
@@ -3410,7 +3411,8 @@ function getPositions(){
 
       var _esLote=(m.loteMethod==='lote'&&m.loteId!=null&&openLots.some(function(l){return String(l.id)===String(m.loteId)&&l.qtyOpen>0.000001;}));
       if((m.loteMethod==='barato'||_esLote)&&qtyTotalOpen>0.000001){
-        var ordenLotes=_esLote?openLots.filter(function(l){return String(l.id)===String(m.loteId);}):openLots.slice().sort(function(a,b){return a.unitUSDpuro-b.unitUSDpuro;});
+        // lote puntual primero; si no alcanza (ventas previas a promedio lo achicaron), el resto sale de las otras compras abiertas, de la más vieja a la más nueva (v399)
+        var ordenLotes=_esLote?openLots.filter(function(l){return String(l.id)===String(m.loteId);}).concat(openLots.filter(function(l){return String(l.id)!==String(m.loteId);})):openLots.slice().sort(function(a,b){return a.unitUSDpuro-b.unitUSDpuro;});
         var restante=Math.min(m.qty,qtyTotalOpen);
         var costBasisUSD=0,costBasisUSDpuro=0,costBasisARS=0;
         for(var i=0;i<ordenLotes.length&&restante>0.000001;i++){
