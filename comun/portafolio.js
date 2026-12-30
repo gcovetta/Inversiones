@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=400, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=401, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v401 | 2026-12-30 | 📒 Historial de ciclos: las vueltas parciales (cuando volvés solo una parte, por ejemplo el 33%) ahora aparecen con su resultado realizado: nominales ganados, ganancia en $ y USD y % sobre lo vendido. Si la venta es por lote, se compara contra el ratio de la ida de ese lote; si no, contra el promedio de la ida. Suman a la ganancia y los nominales del par.',
   'v400 | 2026-12-29 | Comprar/Vender: AO27, AO28 y AO29 (y sus especies D y C) quedan fijos como Bonos. Además, al confirmar, si el ticker es un bono u ON según la tabla de BYMA o tiene flujo cargado, el mercado se corrige solo aunque no hayas esperado a que se detecte.',
   'v399 | 2026-12-29 | Arreglo: vender un lote puntual que (después de ventas anteriores a promedio) tenía menos nominales que la venta dejaba la diferencia sin descontar de la tenencia (AO29 quedaba con 5,854 de más). Ahora lo que falta se toma de las otras compras abiertas, de la más vieja a la más nueva.',
   'v398 | 2026-12-29 | ⇔ Comparación: lee el nuevo export de cartera de Veta (hoja Inversiones con Tipo, Especie, Denominación, Liquidado, Por liquidar y Total). Toma el Total, que incluye lo que está por liquidar, y las filas de Moneda (dólares y pesos) como liquidez. El formato anterior sigue funcionando.',
@@ -6904,7 +6905,7 @@ function arbCiclos(pair){
     var t=String(m.ticker||'').toUpperCase(); if(t!==A&&t!==B) return false;
     if(m.owner==='cristian') return false;
     return typeof CARTERA_ACTIVA==='undefined'||(m.cartera||'principal')===CARTERA_ACTIVA;
-  }).map(function(m){ return {d:_arbIsoF(m.fecha),f:m.fecha,id:+m.id||0,t:String(m.ticker).toUpperCase(),tipo:m.tipo,q:+m.qty||0,px:+m.precioARS||0,com:+m.comision||0,div:!!m.divAcc}; })
+  }).map(function(m){ return {d:_arbIsoF(m.fecha),f:m.fecha,id:+m.id||0,t:String(m.ticker).toUpperCase(),tipo:m.tipo,q:+m.qty||0,px:+m.precioARS||0,com:+m.comision||0,div:!!m.divAcc,lote:m.loteId?String(m.loteId):''}; })
     .filter(function(m){ return m.d&&m.q>0; })
     .sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:a.id-b.id; });
   var dias=[]; ms.forEach(function(m){ var u=dias[dias.length-1]; if(!u||u.d!==m.d){ u={d:m.d,f:m.f,L:[]}; dias.push(u); } u.L.push(m); });
@@ -6915,10 +6916,12 @@ function arbCiclos(pair){
       var s=function(t,tp){ var q=0,v=0,c=0; dd.L.forEach(function(m){ if(m.t===t&&m.tipo===tp&&!m.div){ q+=m.q; v+=m.q*m.px; c+=m.com; } }); return {q:q,v:v,c:c}; };
       var xb=s(X,'compra'), xs=s(X,'venta'), yb=s(Y,'compra'), ys=s(Y,'venta');
       var xdiv=dd.L.filter(function(m){return m.t===X&&m.div;}).reduce(function(a,m){return a+m.q;},0);
-      if(!cur&&hold<=0.5&&xb.q>0&&ys.q>0) cur={X:X,Y:Y,A:A,B:B,ini:dd.f,iniIso:dd.d,fin:null,iYq:0,iYv:0,iXq:0,iXv:0,vXq:0,vXv:0,vYq:0,vYv:0,com:0};
+      if(!cur&&hold<=0.5&&xb.q>0&&ys.q>0) cur={X:X,Y:Y,A:A,B:B,ini:dd.f,iniIso:dd.d,fin:null,iYq:0,iYv:0,iXq:0,iXv:0,vXq:0,vXv:0,vYq:0,vYv:0,com:0,comV:0,lotes:{},vXL:[],vUlt:null};
       if(cur){
-        if(xb.q>0&&ys.q>0){ cur.iYq+=ys.q; cur.iYv+=ys.v; cur.iXq+=xb.q; cur.iXv+=xb.v; cur.com+=xb.c+ys.c; }
-        if(xs.q>0&&yb.q>0){ cur.vXq+=xs.q; cur.vXv+=xs.v; cur.vYq+=yb.q; cur.vYv+=yb.v; cur.com+=xs.c+yb.c; }
+        if(xb.q>0&&ys.q>0){ cur.iYq+=ys.q; cur.iYv+=ys.v; cur.iXq+=xb.q; cur.iXv+=xb.v; cur.com+=xb.c+ys.c;
+          var _pYd=ys.v/ys.q; dd.L.forEach(function(m){ if(m.t===X&&m.tipo==='compra'&&!m.div) cur.lotes[String(m.id)]={px:m.px,pY:_pYd}; }); }
+        if(xs.q>0&&yb.q>0){ cur.vXq+=xs.q; cur.vXv+=xs.v; cur.vYq+=yb.q; cur.vYv+=yb.v; cur.com+=xs.c+yb.c; cur.comV+=xs.c+yb.c; cur.vUlt={f:dd.f,iso:dd.d};
+          dd.L.forEach(function(m){ if(m.t===X&&m.tipo==='venta'&&!m.div) cur.vXL.push({q:m.q,lote:m.lote}); }); }
       }
       hold+=xb.q+xdiv-xs.q;
       if(cur&&hold<=0.5&&cur.vXq>0){ cur.fin=dd.f; cur.finIso=dd.d; out.push(cur); cur=null; }
@@ -6930,6 +6933,13 @@ function arbCiclos(pair){
     var rr=function(px,py){ return (px>0&&py>0)?(c.X===c.A?px/py:py/px)*100:null; };
     c.rIda=rr(pXi,pYi); c.rVta=c.abierto?null:rr(pXv,pYv);
     c.key=c.A+'/'+c.B+'|'+c.X+'|'+c.iniIso;
+    // vuelta parcial de un ciclo en curso (v401): cada venta de X contra el ratio de la ida de su lote (o el promedio de la ida)
+    if(c.abierto&&c.vXq>0&&c.vYq>0&&pXi>0&&pYi>0){
+      var eqY=0, baseV=0; (c.vXL||[]).forEach(function(v){ var L=v.lote&&c.lotes[v.lote]; var px=L?L.px:pXi, py=L?L.pY:pYi; eqY+=v.q*px/py; baseV+=v.q*px; });
+      var vnP=c.vYq-eqY, pesP=c.vXv-c.vYv-(c.comV||0), totP=pesP+vnP*pYv;
+      var tcP=(typeof getMEP==='function'&&getMEP(c.vUlt&&c.vUlt.f))||(typeof MEP_HOY!=='undefined'?MEP_HOY:0);
+      c.parcial={f:c.vUlt?c.vUlt.f:'',iso:c.vUlt?c.vUlt.iso:'',xq:c.vXq,xv:c.vXv,yq:c.vYq,eqY:eqY,vn:vnP,pesos:pesP,total:totP,pct:baseV>0?totP/baseV*100:null,usd:tcP>0?totP/tcP:null,rVta:rr(pXv,pYv),resta:c.iXq-c.vXq};
+    }
     if(!c.abierto){
       c.vn=c.vYq-c.iYq;
       c.pesos=(c.iYv-c.iXv)+(c.vXv-c.vYv)-c.com;
@@ -6962,6 +6972,7 @@ function arbCiclosHtml(){
       if(c.pct!=null){ g.comp*=1+c.pct/100; g.sum+=c.pct; if(g.mejor==null||c.pct>g.mejor) g.mejor=c.pct; }
       g.pesos+=c.total; g.usd+=c.usd||0; g.vn[c.Y]=(g.vn[c.Y]||0)+c.vn; g.dias+=c.dias||0; g.ult=c;
     });
+    ab.forEach(function(c){ if(c.parcial){ g.pesos+=c.parcial.total; g.usd+=c.parcial.usd||0; g.vn[c.Y]=(g.vn[c.Y]||0)+c.parcial.vn; g.parc=(g.parc||0)+1; if(!g.ult||c.parcial.iso>(g.ult.finIso||g.ult.iso||'')) g.ult={fin:c.parcial.f+' (parcial)',pct:c.parcial.pct,iso:c.parcial.iso}; } });
     g.acum=C.length?(g.comp-1)*100:null; g.prom=C.length?g.sum/C.length:null;
     G.push(g);
   });
@@ -6982,7 +6993,7 @@ function arbCiclosHtml(){
     h+='<span class="arb-cic-k"><span class="l">Promedio por ciclo</span><b class="'+cl(g.prom)+'">'+sgp(g.prom)+'</b></span>';
     h+='<span class="arb-cic-k"><span class="l">Mejor ciclo</span><b class="'+cl(g.mejor)+'">'+sgp(g.mejor)+'</b></span>';
     h+='<span class="arb-cic-k"><span class="l">Nominales</span><b>'+Object.keys(g.vn).map(function(t){return sg(g.vn[t])+' '+t;}).join(' · ')+'</b></span>';
-    h+='<span class="arb-cic-k"><span class="l">Ganancia</span><b class="'+cl(g.pesos)+'">$ '+sg(g.pesos)+'</b><small>USD '+sg(g.usd)+'</small></span>';
+    h+='<span class="arb-cic-k"><span class="l">Ganancia</span><b class="'+cl(g.pesos)+'">$ '+sg(g.pesos)+'</b><small>USD '+sg(g.usd)+(g.parc?' · incl. vuelta parcial':'')+'</small></span>';
     h+='<span class="arb-cic-k"><span class="l">Último</span><b>'+(g.ult?g.ult.fin:'—')+'</b><small>'+(g.ult?sgp(g.ult.pct):'')+'</small></span>';
     h+='</button>';
     if(open){
@@ -7001,6 +7012,16 @@ function arbCiclosHtml(){
           '<td>'+(c.abierto?'—':'<b class="'+cl(accDe[c.key])+'">'+sgp(accDe[c.key])+'</b>')+'</td>'+
           '<td>'+(c.abierto||c.usd==null?'—':'USD '+sg(c.usd))+'</td>'+
           '<td><button class="btn btn-sm" onclick="arbCicloOcultar(\''+c.key+'\')" title="No es un arbitraje: ocultarlo del historial">✕</button></td></tr>';
+        if(c.parcial){ var P=c.parcial;
+          h+='<tr class="parcial"><td><span class="arb-scan-sub">↳ vuelta parcial</span></td>'+
+            '<td>'+P.f+'<span class="arb-scan-sub">'+c.X+' → '+c.Y+' · '+f2(P.rVta)+'%</span></td>'+
+            '<td>'+n0(P.xq)+' '+c.X+'<span class="arb-scan-sub">$ '+n0(P.xv)+' · quedan '+n0(P.resta)+'</span></td>'+
+            '<td>'+n0(P.yq)+' '+c.Y+'<span class="arb-scan-sub">en la ida eran '+n0(P.eqY)+'</span></td>'+
+            '<td><b class="'+cl(P.vn)+'">'+sg(P.vn)+' VN</b></td>'+
+            '<td>$ '+sg(P.total)+'<span class="arb-scan-sub">pesos libres $ '+sg(P.pesos)+'</span></td>'+
+            '<td><b class="'+cl(P.pct)+'">'+sgp(P.pct)+'</b></td><td>—</td>'+
+            '<td>'+(P.usd==null?'—':'USD '+sg(P.usd))+'</td><td></td></tr>';
+        }
       });
       h+='</tbody></table></div>';
     }
