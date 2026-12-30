@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=401, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=402, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v402 | 2026-12-30 | 📒 Historial de ciclos: descuenta los derechos de mercado (0,01% por operación por defecto, editable al pie del historial) en los ciclos sin comisiones cargadas: las 4 patas en los ciclos cerrados, y en las vueltas parciales la vuelta más la parte de la ida que corresponde a lo que volvió.',
   'v401 | 2026-12-30 | 📒 Historial de ciclos: las vueltas parciales (cuando volvés solo una parte, por ejemplo el 33%) ahora aparecen con su resultado realizado: nominales ganados, ganancia en $ y USD y % sobre lo vendido. Si la venta es por lote, se compara contra el ratio de la ida de ese lote; si no, contra el promedio de la ida. Suman a la ganancia y los nominales del par.',
   'v400 | 2026-12-29 | Comprar/Vender: AO27, AO28 y AO29 (y sus especies D y C) quedan fijos como Bonos. Además, al confirmar, si el ticker es un bono u ON según la tabla de BYMA o tiene flujo cargado, el mercado se corrige solo aunque no hayas esperado a que se detecte.',
   'v399 | 2026-12-29 | Arreglo: vender un lote puntual que (después de ventas anteriores a promedio) tenía menos nominales que la venta dejaba la diferencia sin descontar de la tenencia (AO29 quedaba con 5,854 de más). Ahora lo que falta se toma de las otras compras abiertas, de la más vieja a la más nueva.',
@@ -6897,6 +6898,8 @@ async function arbCloudSync(){
 // Un ciclo con X como bono intermedio e Y como origen: empieza el día en que, sin tener X, comprás X
 // y vendés Y el mismo día (ida); termina cuando volvés a quedar en 0 de X. La vuelta son los días
 // en que vendés X y comprás Y el mismo día. Las compras de Y en otros días no cuentan.
+var ARB_DM=(function(){try{var v=parseFloat(localStorage.getItem((typeof PFX!=='undefined'?PFX:'')+'arb_dm'));return isFinite(v)&&v>=0?v:0.01;}catch(e){return 0.01;}})(), _arbDmLeido=false;
+function arbDmSet(v){ v=parseFloat(String(v).replace(',','.')); if(!isFinite(v)||v<0) return; ARB_DM=v; try{localStorage.setItem(PFX+'arb_dm',String(v));}catch(e){} try{sbSetConfig('arb_dm',v);}catch(e){} arbCiclosCard(); }
 function _arbIsoF(f){ var p=String(f||'').split('/'); return p.length===3?p[2]+'-'+p[1].padStart(2,'0')+'-'+p[0].padStart(2,'0'):''; }
 function arbCiclos(pair){
   var A=String(pair.a||'').toUpperCase(), B=String(pair.b||'').toUpperCase(); if(!A||!B||A===B) return [];
@@ -6936,13 +6939,15 @@ function arbCiclos(pair){
     // vuelta parcial de un ciclo en curso (v401): cada venta de X contra el ratio de la ida de su lote (o el promedio de la ida)
     if(c.abierto&&c.vXq>0&&c.vYq>0&&pXi>0&&pYi>0){
       var eqY=0, baseV=0; (c.vXL||[]).forEach(function(v){ var L=v.lote&&c.lotes[v.lote]; var px=L?L.px:pXi, py=L?L.pY:pYi; eqY+=v.q*px/py; baseV+=v.q*px; });
-      var vnP=c.vYq-eqY, pesP=c.vXv-c.vYv-(c.comV||0), totP=pesP+vnP*pYv;
+      var derP=(c.comV||0)>0?0:ARB_DM/100*(2*baseV+c.vXv+c.vYv);
+      var vnP=c.vYq-eqY, pesP=c.vXv-c.vYv-(c.comV||0)-derP, totP=pesP+vnP*pYv;
       var tcP=(typeof getMEP==='function'&&getMEP(c.vUlt&&c.vUlt.f))||(typeof MEP_HOY!=='undefined'?MEP_HOY:0);
-      c.parcial={f:c.vUlt?c.vUlt.f:'',iso:c.vUlt?c.vUlt.iso:'',xq:c.vXq,xv:c.vXv,yq:c.vYq,eqY:eqY,vn:vnP,pesos:pesP,total:totP,pct:baseV>0?totP/baseV*100:null,usd:tcP>0?totP/tcP:null,rVta:rr(pXv,pYv),resta:c.iXq-c.vXq};
+      c.parcial={der:derP,f:c.vUlt?c.vUlt.f:'',iso:c.vUlt?c.vUlt.iso:'',xq:c.vXq,xv:c.vXv,yq:c.vYq,eqY:eqY,vn:vnP,pesos:pesP,total:totP,pct:baseV>0?totP/baseV*100:null,usd:tcP>0?totP/tcP:null,rVta:rr(pXv,pYv),resta:c.iXq-c.vXq};
     }
     if(!c.abierto){
       c.vn=c.vYq-c.iYq;
-      c.pesos=(c.iYv-c.iXv)+(c.vXv-c.vYv)-c.com;
+      c.der=c.com>0?0:ARB_DM/100*(c.iXv+c.iYv+c.vXv+c.vYv);
+      c.pesos=(c.iYv-c.iXv)+(c.vXv-c.vYv)-c.com-c.der;
       c.total=c.pesos+c.vn*pYv;
       c.pct=c.iYv>0?c.total/c.iYv*100:null;
       var tc=(typeof getMEP==='function'&&getMEP(c.fin))||(typeof MEP_HOY!=='undefined'?MEP_HOY:0);
@@ -7007,7 +7012,7 @@ function arbCiclosHtml(){
           '<td>'+n0(c.iYq)+' '+c.Y+'<span class="arb-scan-sub">$ '+n0(c.iYv)+'</span></td>'+
           '<td>'+(c.abierto?n0(c.iXq)+' '+c.X:n0(c.vYq)+' '+c.Y)+'</td>'+
           '<td><b class="'+(c.abierto?'':cl(c.vn))+'">'+(c.abierto?'—':sg(c.vn)+' VN')+'</b></td>'+
-          '<td>'+(c.abierto?'—':'$ '+sg(c.total)+'<span class="arb-scan-sub">pesos libres $ '+sg(c.pesos)+'</span>')+'</td>'+
+          '<td>'+(c.abierto?'—':'$ '+sg(c.total)+'<span class="arb-scan-sub">pesos libres $ '+sg(c.pesos)+(c.der?' · derechos −$ '+n0(c.der):'')+'</span>')+'</td>'+
           '<td><b class="'+(c.abierto?'':cl(c.pct))+'">'+(c.abierto?'—':sgp(c.pct))+'</b>'+(c.abierto?'':'<span class="arb-scan-sub">'+c.dias+' día'+(c.dias===1?'':'s')+'</span>')+'</td>'+
           '<td>'+(c.abierto?'—':'<b class="'+cl(accDe[c.key])+'">'+sgp(accDe[c.key])+'</b>')+'</td>'+
           '<td>'+(c.abierto||c.usd==null?'—':'USD '+sg(c.usd))+'</td>'+
@@ -7018,7 +7023,7 @@ function arbCiclosHtml(){
             '<td>'+n0(P.xq)+' '+c.X+'<span class="arb-scan-sub">$ '+n0(P.xv)+' · quedan '+n0(P.resta)+'</span></td>'+
             '<td>'+n0(P.yq)+' '+c.Y+'<span class="arb-scan-sub">en la ida eran '+n0(P.eqY)+'</span></td>'+
             '<td><b class="'+cl(P.vn)+'">'+sg(P.vn)+' VN</b></td>'+
-            '<td>$ '+sg(P.total)+'<span class="arb-scan-sub">pesos libres $ '+sg(P.pesos)+'</span></td>'+
+            '<td>$ '+sg(P.total)+'<span class="arb-scan-sub">pesos libres $ '+sg(P.pesos)+(P.der?' · derechos −$ '+n0(P.der):'')+'</span></td>'+
             '<td><b class="'+cl(P.pct)+'">'+sgp(P.pct)+'</b></td><td>—</td>'+
             '<td>'+(P.usd==null?'—':'USD '+sg(P.usd))+'</td><td></td></tr>';
         }
@@ -7028,6 +7033,8 @@ function arbCiclosHtml(){
     h+='</div>';
   });
   var nIgn=Object.keys(ARB_IGN).length;
+  if(!_arbDmLeido){ _arbDmLeido=true; try{ sbGetConfig('arb_dm').then(function(v){ v=parseFloat(v); if(isFinite(v)&&v>=0&&v!==ARB_DM){ ARB_DM=v; try{localStorage.setItem(PFX+'arb_dm',String(v));}catch(e){} arbCiclosCard(); } }).catch(function(){}); }catch(e){} }
+  h+='<div class="arb-scan-msg">Derechos de mercado: <input type="number" step="0.001" min="0" value="'+ARB_DM+'" style="width:70px" onchange="arbDmSet(this.value)">% por operación · se descuentan en los ciclos sin comisiones cargadas.</div>';
   h+='<div class="arb-scan-msg">Tocá un par para ver sus ciclos. Acumulado = los % de cada ciclo encadenados (lo que creció lo que rotás si reinvertís todo en cada vuelta). Los ciclos salen de tus movimientos: la ida es el día en que vendés un bono del par y comprás el otro, y la vuelta cuando volvés a quedar en 0 del bono intermedio. Ganancia = pesos libres + nominales ganados al precio de la vuelta (menos comisiones si las cargaste); USD al MEP del día de la vuelta.'+(nIgn?' · <a href="#" onclick="arbCicloMostrarTodos();return false">Mostrar '+nIgn+' oculto'+(nIgn===1?'':'s')+'</a>':'')+'</div>';
   return h;
 }
