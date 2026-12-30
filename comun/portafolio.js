@@ -21,8 +21,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;_errA
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ─── Versión de la app (única para los 5 portafolios) ───────────────────────
-var APP_VERSION=402, APP_VERSION_FECHA='17/12/2026';
+var APP_VERSION=403, APP_VERSION_FECHA='17/12/2026';
 var APP_CHANGELOG=[
+  'v403 | 2026-12-30 | Cierre automático de período: 2 días antes aparece el aviso para revisar la liquidez en $ y USD, y al llegar la fecha de corte la app cierra sola el período con el valor del día anterior (guarda el resultado, la nueva Inv. Inicial pasa a ser ese valor y los aportes arrancan de cero). Queda un aviso con el resultado y un botón para deshacerlo. Si no hay valor cercano a la fecha, sigue el botón para cerrarlo a mano. También admite cierres adelantados (ej. Hilda cerrada el 30/12 para alinearla al año calendario).',
   'v402 | 2026-12-30 | 📒 Historial de ciclos: descuenta los derechos de mercado (0,01% por operación por defecto, editable al pie del historial) en los ciclos sin comisiones cargadas: las 4 patas en los ciclos cerrados, y en las vueltas parciales la vuelta más la parte de la ida que corresponde a lo que volvió.',
   'v401 | 2026-12-30 | 📒 Historial de ciclos: las vueltas parciales (cuando volvés solo una parte, por ejemplo el 33%) ahora aparecen con su resultado realizado: nominales ganados, ganancia en $ y USD y % sobre lo vendido. Si la venta es por lote, se compara contra el ratio de la ida de ese lote; si no, contra el promedio de la ida. Suman a la ganancia y los nominales del par.',
   'v400 | 2026-12-29 | Comprar/Vender: AO27, AO28 y AO29 (y sus especies D y C) quedan fijos como Bonos. Además, al confirmar, si el ticker es un bono u ON según la tabla de BYMA o tiene flujo cargado, el mercado se corrige solo aunque no hayas esperado a que se detecte.',
@@ -5465,7 +5466,10 @@ async function histCargarRA(){
 function histUltimoCorte(){
   if(!CFG.periodoInicio)return null;
   var hoy=_hHoy(),y=parseInt(hoy.slice(0,4),10),c=y+'-'+CFG.periodoInicio;
-  return c<=hoy?c:(y-1)+'-'+CFG.periodoInicio;
+  c=c<=hoy?c:(y-1)+'-'+CFG.periodoInicio;
+  // cierre adelantado (v403): si un cierre ya arrancó el período nuevo antes de la fecha de corte, el período corre desde ahí
+  try{((typeof HIST!=='undefined'&&HIST&&HIST.cierres)||[]).forEach(function(z){if(z.iniNuevo&&z.iniNuevo>c&&z.iniNuevo<=hoy)c=z.iniNuevo;});}catch(e){}
+  return c;
 }
 function histSetRango(r){HIST_RANGO=r;try{localStorage.setItem(PFX+'hist_rango',r);}catch(e){}histRender();}
 function histRender(){
@@ -5497,9 +5501,11 @@ function histRender(){
   var primero=HIST.puntos.length?HIST.puntos[0].d.split('-').reverse().join('/'):null;
   nota.textContent=serie.length<2?('El historial empieza '+(primero?'el '+primero:'hoy')+': se agrega un punto por día cada vez que abrís el portafolio.'):'Valor total = posiciones a mercado + liquidez, en USD. Línea punteada = inversión inicial del período. Marcas verticales = cortes anuales.';
   var ci=document.getElementById('hist-cierre');
-  var pend=corte&&!HIST.cierres.some(function(x){return x.d===corte;})&&(new Date(_hHoy())-new Date(corte))/86400000<=60&&ult&&HIST.puntos.length&&HIST.puntos[0].d<corte;
-  var _prox=null;if(corte){var _pc=(parseInt(corte.slice(0,4),10)+1)+corte.slice(4),_dd=_aporDias(_hHoy(),_pc);if(_dd>=0&&_dd<=15)_prox={d:_pc,n:_dd};}
-  ci.innerHTML=(!pend&&_prox)?'<div style="margin:.6rem 1rem 0;padding:.5rem .7rem;border:1px solid var(--border2);border-radius:var(--rsm);font-family:var(--mono);font-size:.72rem">📅 El período cierra el <b>'+_prox.d.split('-').reverse().join('/')+'</b> (en '+_prox.n+' día'+(_prox.n!==1?'s':'')+'). Ese día te va a aparecer el botón para cerrarlo.</div>':pend?'<div style="margin:.6rem 1rem 0;padding:.5rem .7rem;border:1px solid var(--amber);border-radius:var(--rsm);background:rgba(234,179,8,.08);font-family:var(--mono);font-size:.72rem">📅 Se cumplió el corte anual ('+corte.split('-').reverse().join('/')+'). <button class="btn btn-sm" onclick="cierreAbrir()" style="margin-left:6px">Cerrar período</button> <span style="color:var(--text3)">calcula ganancia y rendimiento con aportes, guarda el resultado y actualiza la Inv. Inicial</span></div>':'';
+  var pend=corte&&!HIST.cierres.some(function(x){return x.d===corte||x.iniNuevo===corte;})&&(new Date(_hHoy())-new Date(corte))/86400000<=60&&ult&&HIST.puntos.length&&HIST.puntos[0].d<corte;
+  var _prox=null;if(corte){var _pc=(parseInt(corte.slice(0,4),10)+1)+'-'+CFG.periodoInicio;if(_pc<=corte)_pc=(parseInt(corte.slice(0,4),10)+2)+'-'+CFG.periodoInicio;var _dd=_aporDias(_hHoy(),_pc);if(_dd>=0&&_dd<=15)_prox={d:_pc,n:_dd};}
+  ci.innerHTML=(!pend&&_prox)?'<div style="margin:.6rem 1rem 0;padding:.5rem .7rem;border:1px solid var(--border2);border-radius:var(--rsm);font-family:var(--mono);font-size:.72rem">📅 El período cierra el <b>'+_prox.d.split('-').reverse().join('/')+'</b> (en '+_prox.n+' día'+(_prox.n!==1?'s':'')+'). Se cierra solo ese día con el valor del día anterior.</div>':pend?'<div style="margin:.6rem 1rem 0;padding:.5rem .7rem;border:1px solid var(--amber);border-radius:var(--rsm);background:rgba(234,179,8,.08);font-family:var(--mono);font-size:.72rem">📅 Se cumplió el corte anual ('+corte.split('-').reverse().join('/')+'). <button class="btn btn-sm" onclick="cierreAbrir()" style="margin-left:6px">Cerrar período</button> <span style="color:var(--text3)">calcula ganancia y rendimiento con aportes, guarda el resultado y actualiza la Inv. Inicial</span></div>':'';
+  try{ci.innerHTML=cierreBanners(_prox)+ci.innerHTML;}catch(e){}
+  try{setTimeout(cierreAuto,400);}catch(e){}
   var cortes=[];if(CFG.periodoInicio&&s.length){var y0=parseInt(s[0].d.slice(0,4),10),y1=parseInt(s[s.length-1].d.slice(0,4),10);for(var y=y0;y<=y1;y++){var cd=y+'-'+CFG.periodoInicio;if(cd>=s[0].d&&cd<=s[s.length-1].d)cortes.push(cd);}}
   histRenderAnual(ult);
   var cv=document.getElementById('hist-canvas'),wrapC=cv.parentNode;
@@ -11392,7 +11398,7 @@ function aporRender(){
 function rendPeriodos(){
   var per={};Object.keys(CFG.rendAnual||{}).forEach(function(y){var r=+CFG.rendAnual[y];if(isFinite(r))per[y]=Math.round(r*100)/100;});
   ((typeof HIST!=='undefined'&&HIST&&HIST.cierres)||[]).forEach(function(cz){if(cz.rendFinal!=null)per[String(parseInt(cz.d.slice(0,4),10)-1)]=Math.round(cz.rendFinal*100)/100;});
-  var corte=(typeof histUltimoCorte==='function')?histUltimoCorte():null;if(corte)delete per[corte.slice(0,4)];
+  var corte=(typeof histUltimoCorte==='function')?histUltimoCorte():null;if(corte&&!((typeof HIST!=='undefined'&&HIST&&HIST.cierres)||[]).some(function(z){return z.iniNuevo===corte;}))delete per[corte.slice(0,4)];
   return per;
 }
 
@@ -11478,6 +11484,56 @@ async function cierreGuardar(){
   var dl=document.getElementById('cierre-dlg');if(dl)dl.remove();
   _famLastSave=0;try{renderPortfolio();}catch(e){}try{histRender();}catch(e){}try{aporRender();}catch(e){}
   if(CFG.honorario&&typeof honAbrir==='function')honAbrir({ini:r.ini,fin:r.fin,inv:inv,val:V,apn:c.neto});
+}
+
+// ─── Cierre automático de período (v403) ──────────────────────────────────────
+var _cieAutoHecho=false;
+function _cieFd(i){return String(i||'').split('-').reverse().join('/');}
+function cierreBanners(prox){
+  var h='',n0=function(v){return Math.round(v).toLocaleString('es-AR');},bx='margin:.6rem 1rem 0;padding:.5rem .7rem;border-radius:var(--rsm);font-family:var(--mono);font-size:.72rem;line-height:1.6;';
+  if(prox&&prox.n<=2){
+    var ars=getRawNum('liq-ars')||0,usd=getRawNum('liq-usd')||0;
+    h+='<div style="'+bx+'border:1px solid var(--amber);background:rgba(234,179,8,.10)">⏰ <b>El período cierra '+(prox.n===0?'hoy':prox.n===1?'mañana':'en 2 días')+' ('+_cieFd(prox.d)+')</b> y se cierra solo. Antes, revisá que esté todo cargado, sobre todo la <b>liquidez</b>: hoy figura <b>$ '+n0(ars)+'</b> y <b>USD '+n0(usd)+'</b>. Si no coincide con el broker, corregila en el panel de liquidez.</div>';
+  }
+  var hoy=_hHoy();
+  ((HIST&&HIST.cierres)||[]).forEach(function(z){
+    if(!z.auto||!z.fechaCierre||_aporDias(z.fechaCierre,hoy)>7)return;
+    h+='<div style="'+bx+'border:1px solid var(--accent);background:rgba(34,197,94,.08)">✅ <b>Período cerrado automáticamente</b> al '+_cieFd(z.d)+' con el valor del '+_cieFd(z.valorDe||z.d)+': <b>USD '+n0(z.valor)+'</b> · ganancia <b>'+(z.ganancia>=0?'+':'−')+'USD '+n0(Math.abs(z.ganancia))+'</b>'+(z.rendFinal!=null?' ('+(z.rendFinal>=0?'+':'')+String(z.rendFinal).replace('.',',')+'%)':'')+'. La nueva Inv. Inicial es USD '+n0(z.valor)+'. <button class="btn btn-sm" style="margin-left:6px" onclick="cierreDeshacer(\''+z.d+'\')">Deshacer</button></div>';
+  });
+  return h;
+}
+async function cierreAuto(){
+  try{
+    if(_cieAutoHecho||typeof HIST==='undefined'||!HIST||!HIST.cierres||!CFG.periodoInicio)return;
+    if(typeof _aporCartOk==='function'&&!_aporCartOk())return;
+    if(CFG.aportes&&!_aporLoaded)return;
+    var corte=histUltimoCorte();if(!corte)return;
+    if(HIST.cierres.some(function(x){return x.d===corte||x.iniNuevo===corte;}))return;
+    if((HIST.noAuto||[]).indexOf(corte)>=0)return;
+    var hoy=_hHoy(),dd=_aporDias(corte,hoy);if(dd<0||dd>60)return;
+    var s=histSerie().filter(function(x){return !x.previo&&x.v>0;});
+    if(!s.length||s[0].d>=corte)return;
+    var antes=s.filter(function(x){return x.d<corte;}),p=antes[antes.length-1];
+    if(!p||_aporDias(p.d,corte)>4){var desp=s.filter(function(x){return x.d>=corte&&_aporDias(corte,x.d)<=3;});p=desp[0]||null;}
+    if(!p)return;
+    var inv=getRawNum('inv-sidebar-usd');if(!(inv>0))return;
+    _cieAutoHecho=true;
+    var r=_cierreRango(corte),V=Math.round(p.v*100)/100,c=cierreCalc(V,inv,r.ini,r.fin);
+    var z={d:corte,valor:V,invAnterior:inv,aportesNetos:Math.round(c.neto*100)/100,ganancia:Math.round(c.gan*100)/100,rendFinal:c.rend!=null?Math.round(c.rend*100)/100:null,fechaCierre:hoy,auto:true,valorDe:p.d};
+    HIST.cierres.push(z);
+    var ok=await sbSetConfig('historial',HIST);
+    if(!ok){HIST.cierres=HIST.cierres.filter(function(x){return x!==z;});_cieAutoHecho=false;return;}
+    saveInvInicial(V);_famLastSave=0;
+    try{histRender();}catch(e){}try{aporRender();}catch(e){}
+  }catch(e){console.warn('cierreAuto',e);}
+}
+async function cierreDeshacer(d){
+  var z=(HIST.cierres||[]).filter(function(x){return x.d===d;})[0];if(!z)return;
+  if(!confirm('¿Deshacer el cierre del '+_cieFd(d)+'? La Inv. Inicial vuelve a USD '+Math.round(z.invAnterior).toLocaleString('es-AR')+' y el período sigue abierto (lo podés cerrar a mano con el botón).'))return;
+  HIST.cierres=HIST.cierres.filter(function(x){return x!==z;});
+  HIST.noAuto=(HIST.noAuto||[]).concat([d]);
+  var ok=await sbSetConfig('historial',HIST);if(!ok){alert('No se pudo guardar. Probá de nuevo.');HIST.cierres.push(z);return;}
+  saveInvInicial(z.invAnterior);_famLastSave=0;try{histRender();}catch(e){}try{aporRender();}catch(e){}
 }
 
 // ─── Modo celular simplificado ────────────────────────────────────────────────
